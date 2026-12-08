@@ -7,32 +7,95 @@
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
-  <header>
-    <h1>Notion 字体助手 <small id="version"></small></h1>
-    <span id="saved" class="saved" aria-live="polite"></span>
-    <label class="switch"><input type="checkbox" id="enabled"><span>启用</span></label>
-  </header>
-
-  <main>
-    <div id="cards"></div>
-
-    <section class="panel">
-      <h2>本机字体列表</h2>
-      <p id="catalog-status" class="muted"></p>
-      <button type="button" id="rescan">重新检测字体</button>
-    </section>
-
-    <section class="panel">
-      <h2>导出 / 导入</h2>
-      <textarea id="io" rows="8" spellcheck="false" aria-label="设置 JSON"></textarea>
-      <div class="row">
-        <button type="button" id="export">导出</button>
-        <button type="button" id="copy">复制</button>
-        <button type="button" id="import">导入</button>
-        <span id="io-msg" class="muted" role="status"></span>
+  <aside class="sidebar">
+    <div class="side-head">
+      <div class="brand-row">
+        <h1>字体助手</h1>
+        <button type="button" id="enabled" class="switch" role="switch" aria-checked="true" aria-label="启用自定义字体" title="启用自定义字体"><span class="knob"></span></button>
       </div>
-    </section>
+      <div id="subtitle" class="subtitle"></div>
+    </div>
+    <nav id="nav" class="nav" role="tablist" aria-orientation="vertical" aria-label="字体配置"></nav>
+    <div class="side-foot">
+      <button type="button" id="refresh" class="ghost"><i data-icon="refresh"></i><span class="label">刷新字体</span></button>
+      <button type="button" id="open-io" class="ghost"><i data-icon="swap"></i><span class="label">导入 / 导出</span></button>
+    </div>
+  </aside>
+
+  <main id="pane" class="pane" role="tabpanel">
+    <div class="pane-inner">
+      <header>
+        <h2 id="slot-title"></h2>
+        <p id="slot-desc" class="desc"></p>
+      </header>
+
+      <section id="preview" class="preview" aria-label="预览">
+        <div id="preview-page" class="pv-page">
+          <div class="pv-title">春水碧于天，画船听雨眠</div>
+          <div class="pv-body">Spring waters bluer than the sky; in a painted boat, lulled to sleep by rain.</div>
+          <div class="pv-cite">韦庄 · 菩萨蛮</div>
+        </div>
+        <pre id="preview-code" class="pv-code"><span class="tok-c">// 韦庄《菩萨蛮》</span>
+<span class="tok-k">const</span> verse = <span class="tok-s">"春水碧于天，画船听雨眠"</span>;
+console.log(verse.length); <span class="tok-c">// <span class="tok-n">11</span></span></pre>
+      </section>
+
+      <section class="form">
+        <div class="row">
+          <label for="latin">西文字体</label>
+          <div class="combo" data-key="latin">
+            <input id="latin" type="text" autocomplete="off" spellcheck="false" placeholder="Notion 默认" role="combobox" aria-expanded="false" aria-autocomplete="list">
+            <span class="badge" hidden title="本机字体列表中没有找到该字体">未安装</span>
+            <button type="button" class="clear" hidden aria-label="清除西文字体" title="清除"><i data-icon="x"></i></button>
+            <ul class="list" role="listbox" hidden></ul>
+          </div>
+        </div>
+        <div class="row">
+          <label for="cjk">中文字体</label>
+          <div class="combo" data-key="cjk">
+            <input id="cjk" type="text" autocomplete="off" spellcheck="false" placeholder="Notion 默认" role="combobox" aria-expanded="false" aria-autocomplete="list">
+            <span class="badge" hidden title="本机字体列表中没有找到该字体">未安装</span>
+            <button type="button" class="clear" hidden aria-label="清除中文字体" title="清除"><i data-icon="x"></i></button>
+            <ul class="list" role="listbox" hidden></ul>
+          </div>
+        </div>
+        <div class="row">
+          <label for="size">字号</label>
+          <div class="size-line">
+            <div id="stepper" class="stepper">
+              <button type="button" id="size-dec" aria-label="减小字号"><i data-icon="minus"></i></button>
+              <input id="size" type="text" inputmode="decimal" autocomplete="off" spellcheck="false">
+              <button type="button" id="size-inc" aria-label="增大字号"><i data-icon="plus"></i></button>
+            </div>
+            <span id="size-unit" class="unit"></span>
+            <span id="small-note" class="small-note"></span>
+          </div>
+        </div>
+      </section>
+
+      <footer class="pane-foot">
+        <button type="button" id="reset" class="ghost" title="清除这一项的字体和字号"><i data-icon="reset"></i><span class="label">恢复默认</span></button>
+      </footer>
+    </div>
   </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"><i data-icon="check"></i><span id="toast-text"></span></div>
+
+  <div id="modal" class="overlay" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="dialog-head">
+        <h3 id="modal-title">导入 / 导出</h3>
+        <button type="button" id="modal-close" class="icon-btn" aria-label="关闭"><i data-icon="x"></i></button>
+      </div>
+      <p class="hint">复制下方内容即可备份；粘贴设置后点击「导入」。</p>
+      <textarea id="io" spellcheck="false" aria-label="设置 JSON"></textarea>
+      <div class="dialog-foot">
+        <span id="io-msg" class="io-msg" role="status"></span>
+        <button type="button" id="copy" class="btn">复制</button>
+        <button type="button" id="import" class="btn primary">导入</button>
+      </div>
+    </div>
+  </div>
 
   <script src="../shared/fonts.js"></script>
   <script src="settings.js"></script>
