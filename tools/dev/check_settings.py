@@ -234,7 +234,7 @@ def run_checks(c):
     check("toggled back to the defaults", storage_get(c, "settings")["typography"] == {"cjkPunctuation": False, "cjkLighterWeights": True})
 
     # popovers
-    TIP1 = "“ ” ‘ ’ — … · 改用中文字体，显示为全角（同 Vim 的 ambiwidth=double）。Notion 会把英文输入的引号等自动替换成这些字符，开启后英文中的也会变成全角。"
+    TIP1 = "“ ” ‘ ’ — … · 等中英文重合的字符显示为全角（同 Vim 的 ambiwidth=double）。"
     TIP2 = "为非英文字体设置最合适的字重，缺少字重时采用较细版本"
     tip = lambda: c.eval("[document.getElementById('tooltip').classList.contains('show'), document.getElementById('tooltip').textContent]")
     check("tooltip hidden initially", tip()[0] is False)
