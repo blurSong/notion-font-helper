@@ -284,7 +284,7 @@ def run_checks(c):
     c.click_selector("#open-about")
     sleep(0.3)
     check("OFF: 关于 still works", c.eval("!document.getElementById('modal').hidden"))
-    check("关于: title, name, version", c.eval("document.getElementById('modal-title').textContent") == "关于" and "Notion Font Helper" in c.eval("document.querySelector('.about').textContent") and c.eval("document.getElementById('about-version').textContent") == "v" + c.eval("chrome.runtime.getManifest().version"))
+    check("关于: title is the app name, no 名称 row, version", c.eval("document.getElementById('modal-title').textContent") == "Notion Font Helper" and "名称" not in c.eval("document.querySelector('.about').textContent") and c.eval("document.getElementById('about-version').textContent") == "v" + c.eval("chrome.runtime.getManifest().version"))
     check("关于: GitHub shows — when no URL is set", c.eval("document.getElementById('about-github').textContent") == "—")
     c.key("Escape", "Escape", 27)
     sleep(0.3)
