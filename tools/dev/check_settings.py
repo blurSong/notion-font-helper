@@ -350,6 +350,80 @@ def run_checks(c):
     check("OFF: refresh still works (it ran above with the switch off)", done)
 
 
+HAN_SCAN = """(() => {
+  const han = /[\u3400-\u9fff\uff00-\uffef\u3000-\u303f]/;
+  const skip = (el) => el.closest('#preview, .list, #nfh-face, script, style');
+  const bad = [];
+  for (const el of document.querySelectorAll('body *')) {
+    if (skip(el)) continue;
+    for (const n of el.childNodes) if (n.nodeType === 3 && han.test(n.nodeValue)) bad.push('text:' + n.nodeValue.trim().slice(0, 30));
+    for (const a of ['aria-label', 'title', 'placeholder', 'data-tip']) if (el.hasAttribute(a) && han.test(el.getAttribute(a))) bad.push(a + ':' + el.getAttribute(a).slice(0, 30));
+  }
+  return bad;
+})()"""
+
+
+def run_en_checks(c):
+    txt = lambda sel: c.eval("document.querySelector(%s).textContent" % json.dumps(sel))
+    check("en: <html lang> is en", c.eval("document.documentElement.lang") == "en")
+    check("en: master row and footer labels", txt("#enabled .master-label") == "Enable Notion Font Helper" and txt("#refresh .label") == "Refresh font list" and txt("#open-about .label") == "About")
+    check("en: nav labels", c.eval("[...document.querySelectorAll('.nav-label')].map(e => e.textContent).join('|')") == "Default|Serif|Mono|Code|Settings")
+    check("en: default slot texts", txt("#slot-title") == "Default" and txt("#slot-desc") == "Body text and headings when the page style is Default"
+          and txt("label[for=latin]") == "Latin font" and txt("label[for=cjk]") == "Chinese font" and txt("#size-label") == "Size (px)" and txt("#reset .label") == "Reset"
+          and c.eval("document.getElementById('latin').placeholder") == "Notion default" and txt("#preview .pv-cite") == "Wei Zhuang · Pusa Man")
+    check("en: no Han characters in the default slot UI", c.eval(HAN_SCAN) == [], c.eval(HAN_SCAN))
+    select_slot(c, "code")
+    check("en: code slot", txt("#slot-title") == "Code" and txt("#slot-desc") == "Code blocks and inline code" and txt("#size-label") == "Size (%)" and "Wei Zhuang" in txt("#preview-code"))
+    check("en: no Han characters in the code slot UI", c.eval(HAN_SCAN) == [], c.eval(HAN_SCAN))
+    c.eval("chrome.storage.local.set({settings: %s})" % json.dumps({"schemaVersion": 3, "enabled": True, "slots": {"default": {"latin": "Zzz Missing", "cjk": "", "size": None}}}))
+    sleep(0.5)
+    select_slot(c, "default")
+    check("en: not-installed badge and clear button labels", c.eval("document.querySelector('.combo[data-key=latin] .badge').textContent") == "Not installed" and c.eval("document.querySelector('.combo[data-key=latin] .badge').title") == "This font is not in the list of installed fonts"
+          and c.eval("document.querySelector('.combo[data-key=latin] .clear').getAttribute('aria-label')") == "Clear Latin font")
+    c.click_selector("#cjk")
+    c.type_text("zzzz-none")
+    sleep(0.3)
+    check("en: empty filter text", c.eval("document.querySelector('.combo[data-key=cjk] .list li.empty')?.textContent") == "No matching fonts")
+    c.key("Escape", "Escape", 27)
+    c.eval("document.activeElement.blur()")
+    c.eval("chrome.storage.local.set({settings: %s})" % json.dumps({"schemaVersion": 3, "enabled": True, "slots": {}}))
+    sleep(0.4)
+    set_input(c, "#size", "5")
+    check("en: size range message", c.eval("document.getElementById('stepper').title") == "Range 10–40px")
+    c.eval("document.getElementById('size').blur()")
+    select_slot(c, "typography")
+    check("en: settings view labels and tooltips", txt("#slot-title") == "Settings" and txt(".section-title") == "Mixed typesetting"
+          and c.eval("[...document.querySelectorAll('.group-label')].map(e => e.textContent).join('|')") == "Full-width punctuation|Automatic font weight"
+          and c.eval("document.querySelector('.group-label').dataset.tip").startswith("Shows “ ” ‘ ’ — … · and other characters") and
+          c.eval("document.querySelectorAll('.group-label')[1].dataset.tip") == "Picks the best-fitting weight for non-English fonts, using the lighter one when a weight is missing.")
+    pt = c.eval("(() => { const r = document.querySelector('.group-label').getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; })()")
+    c.mouse_move(*pt)
+    sleep(0.7)
+    check("en: tooltip shows English text inside the window", c.eval("document.getElementById('tooltip').classList.contains('show')") and c.eval("(() => { const r = document.getElementById('tooltip').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()"))
+    c.mouse_move(5, 5)
+    check("en: no Han characters in the settings view", c.eval(HAN_SCAN) == [], c.eval(HAN_SCAN))
+    c.click_selector("#open-about")
+    sleep(0.3)
+    check("en: about dialog", txt("#modal-title") == "Notion Font Helper" and c.eval("document.querySelector('.about dt').textContent") == "Version" and txt(".hint") == "Custom fonts for Notion Desktop's page styles and code")
+    check("en: no Han characters in the about dialog", c.eval(HAN_SCAN) == [], c.eval(HAN_SCAN))
+    c.click_selector("#modal-close")
+    sleep(0.2)
+    c.eval("chrome.storage.local.set({notionLocale: 'zh-CN'})")
+    sleep(0.6)
+    check("live switch en -> zh without reload", c.eval("document.documentElement.lang") == "zh-CN" and txt("#slot-title") == "设置" and txt("#enabled .master-label") == "启用 Notion Font Helper" and txt(".section-title") == "混合排版")
+    c.eval("chrome.storage.local.set({notionLocale: 'en'})")
+    sleep(0.6)
+    check("live switch zh -> en without reload", c.eval("document.documentElement.lang") == "en" and txt("#slot-title") == "Settings" and txt(".section-title") == "Mixed typesetting")
+    c.eval("chrome.storage.local.set({notionLocale: 'ja-JP'})")
+    sleep(0.5)
+    check("non-Chinese Notion locales (ja-JP) use English", c.eval("document.documentElement.lang") == "en")
+    c.eval("chrome.storage.local.remove('notionLocale')")
+    c.call("Page.reload")
+    sleep(1.5)
+    nav_zh = c.eval("navigator.language.toLowerCase().startsWith('zh')")
+    check("no notionLocale: navigator.language decides", c.eval("document.documentElement.lang") == ("zh-CN" if nav_zh else "en"), c.eval("[document.documentElement.lang, navigator.language]"))
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--port", type=int, default=cdp.PORT)
@@ -357,13 +431,13 @@ def main():
     a = p.parse_args()
     if a.firefox:
         import settings_preview as P
-        sess = P.Session("light", 9444, Path("test-artifacts"))
-        c = P.FxPage(sess)
+        for locale, fn in (("zh-CN", run_checks), ("en", run_en_checks)):
+            sess = P.Session("light", 9444, Path("test-artifacts"), locale)
+            try:
+                fn(P.FxPage(sess))
+            finally:
+                sess.close()
         original = None
-        try:
-            run_checks(c)
-        finally:
-            sess.close()
     else:
         c = settings_page(a.port)
         original = storage_get(c, "settings")

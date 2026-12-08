@@ -7,7 +7,7 @@ Unpacked MV3 Chrome extension that Notion Desktop loads via its hidden extension
 - `extension/manifest.json`: MV3; action popup = settings page (Notion opens it in a BrowserWindow); content script at `document_start` on `*.notion.so`/`*.notion.com`.
 - `extension/shared/fonts.js`: UMD (content script, settings page, node). Stacks, **selectors (`SELECTORS`, the one place to edit)**, `normalizeSettings`, `quoteFamily`, `buildStack`, `buildCss`.
 - `extension/content/content.js`: injects `<style id="notion-font-helper">`, live updates, font catalog via `queryLocalFonts()`.
-- `extension/settings/`: Chinese settings UI (custom comboboxes, preview, 关于 dialog).
+- `extension/settings/`: settings UI in zh-CN or English (`i18n.js` tables, custom comboboxes, preview, About dialog).
 - `tools/nfh.py`: install/uninstall/status/debug-menu CLI (stdlib only, system Python via `py -3`).
 - `tools/dev/`: `cdp.py`, `notion_debug.py`, `verify.py`, `make_icons.py` (run with `.venv`).
 - `tests/`: `fonts.test.js` (node --test), `test_nfh.py` (unittest, temp dirs only).
@@ -41,7 +41,7 @@ py -3 tools\nfh.py status | install [--dev-link] [--debug-menu] | uninstall | de
 - Always close the debug port at the end of a session (`notion_debug.py close`).
 - Never commit `research/`.
 - Public repo (https://github.com/blurSong/notion-font-helper): commit, merge and tag as `blurSong <40037074+blurSong@users.noreply.github.com>`. The machine's git identity uses a different email, so pass `-c user.name=blurSong -c user.email=40037074+blurSong@users.noreply.github.com` every time; do not change git config.
-- User-facing text is zh-CN; code identifiers and this file are English.
+- The settings window is zh-CN or English depending on Notion's own language (`extension/settings/i18n.js`; both tables must keep identical key sets, checked by tests). CLI output, code comments and identifiers are English. READMEs: `README.md` (English) and `README.zh-CN.md`.
 
 ## Live-testing notes
 
@@ -76,3 +76,7 @@ UI-only revision: header row `#enabled` is the master switch (whole row, `role=s
 ## Small-text size (v0.6.0)
 
 Small-text pages no longer use Notion's per-style ratios: with a size U set, the container rule for `[style*="font-size: <notionSmall>px"]` outputs `Math.round(U * SMALL_RATIO)` (0.875, integer px). `SIZE_SPEC.notionSmall` is still needed as the selector value. The settings size row is just the label 「字号 (px)」/「字号 (%)」 plus the stepper (no unit span, no note). `verify.py` expects `round(U*0.875)` as the container target on small-text pages.
+
+## Notion language and per-locale fallback stacks (v0.7.0)
+
+Notion web writes the first two letters of its locale to `<html lang>` (setDocumentLanguage in app-dd8e6f42ee4c8854.js), so zh-CN and zh-TW both give "zh"; Notion Desktop never passes its language to Chromium, so `navigator.language` is only a fallback. `content.js` resolves the locale with `NFH.resolveLocale(lang, variant, previous)` (the variant `TC`/`SC` comes from Notion's own inline stacks containing "PingFang TC/SC" or "Songti TC/SC"), stores it as `notionLocale` in `chrome.storage.local` only when it changes, and rebuilds the CSS. The fallback stacks appended to our font stacks come from `NFH.notionStacks(locale)`: the base table plus ja-JP / ko-KR / zh-CN / zh-TW overrides copied verbatim from module 699422 in `research/web/chunks/99676-72ff9b265712ce42.js` (quirks such as the duplicated Helvetica and ko-KR's missing space are kept). Unknown locale (not detected yet) = zh-CN, so older behaviour is unchanged. The settings window reads `notionLocale` for its language (`uiLanguage`) and re-renders live on change.

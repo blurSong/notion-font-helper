@@ -4,13 +4,54 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // Fallback stacks Notion uses for zh-CN.
-  const NOTION_STACKS = {
-    default: 'ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Helvetica, "PingFang SC", "Microsoft YaHei", Helvetica, "Apple Color Emoji", Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol"',
-    serif: 'Lyon-Text, Georgia, "Songti SC", "SimSun", "Noto Serif SC", serif',
+  // Notion's page-font stacks (module 699422 of Notion web 23.13): a base table for every locale plus
+  // per-locale overrides for ja-JP, ko-KR, zh-CN and zh-TW. Copied verbatim, quirks included.
+  const BASE_SANS = 'ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Helvetica, "Apple Color Emoji", "Noto Sans Arabic", "Noto Sans Hebrew", Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol"';
+  const BASE_STACKS = {
+    sans: BASE_SANS,
+    serif: 'Lyon-Text, Georgia, ui-serif, serif',
     mono: 'iawriter-mono, Nitti, Menlo, Courier, monospace',
-    code: '"SFMono-Regular", Menlo, Consolas, "PT Mono", "Liberation Mono", Courier, monospace',
+    githubMono: '"SFMono-Regular", Menlo, Consolas, "PT Mono", "Liberation Mono", Courier, monospace',
   };
+  const LOCALE_STACKS = {
+    'ja-JP': {
+      sans: 'ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Helvetica, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Hiragino Sans GB", "\u30e1\u30a4\u30ea\u30aa", Meiryo, "Apple Color Emoji", Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol"',
+      serif: 'Lyon-Text, Georgia, YuMincho, "Yu Mincho", "Hiragino Mincho ProN", "Hiragino Mincho Pro", serif',
+    },
+    'ko-KR': {
+      serif: 'Lyon-Text, Georgia,"Nanum Myeongjo", NanumMyeongjo, Batang, "Hiragino Mincho ProN", "Hiragino Mincho Pro", serif',
+    },
+    'zh-CN': {
+      sans: 'ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Helvetica, "PingFang SC", "Microsoft YaHei", Helvetica, "Apple Color Emoji", Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol"',
+      serif: 'Lyon-Text, Georgia, "Songti SC", "SimSun", "Noto Serif SC", serif',
+    },
+    'zh-TW': {
+      sans: 'ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Helvetica, "PingFang TC", "Microsoft Jhenghei", Helvetica, "Apple Color Emoji", Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol"',
+      serif: 'Lyon-Text, Georgia, "Songti TC", PMingLiU, "Noto Serif TC", serif',
+    },
+  };
+  // Used when the locale is unknown (not yet detected), so behaviour matches the zh-CN-only releases.
+  const DEFAULT_LOCALE = 'zh-CN';
+
+  // Our slots -> Notion's font roles: default=sans, serif, mono, code=githubMono.
+  function notionStacks(locale) {
+    const m = { ...BASE_STACKS, ...LOCALE_STACKS[locale == null ? DEFAULT_LOCALE : locale] };
+    return { default: m.sans, serif: m.serif, mono: m.mono, code: m.githubMono };
+  }
+  const NOTION_STACKS = notionStacks(DEFAULT_LOCALE);
+
+  // Notion writes the first two letters of its locale to <html lang>; zh-CN and zh-TW both give "zh",
+  // so the variant comes from Notion's own inline font stacks on the page ('TC' / 'SC' / null).
+  function resolveLocale(lang, variant, previous) {
+    const l = String(lang || '').toLowerCase().slice(0, 2);
+    if (!l) return previous || null;
+    if (l === 'zh') {
+      if (variant === 'TC') return 'zh-TW';
+      if (variant === 'SC') return 'zh-CN';
+      return previous === 'zh-TW' || previous === 'zh-CN' ? previous : 'zh-CN';
+    }
+    return { ja: 'ja-JP', ko: 'ko-KR' }[l] || l;
+  }
 
   const SLOT_IDS = ['default', 'serif', 'mono', 'code'];
   const MAX_LEN = 100;
@@ -109,14 +150,14 @@
     return `"${out}"`;
   }
 
-  function buildStack(slotId, slot) {
+  function buildStack(slotId, slot, locale) {
     const parts = [];
     for (const k of ['latin', 'cjk']) {
       const n = slot && cleanName(slot[k]);
       if (n) parts.push(quoteFamily(n));
     }
     if (!parts.length) return null;
-    parts.push(NOTION_STACKS[slotId]);
+    parts.push(notionStacks(locale)[slotId]);
     return parts.join(', ');
   }
 
@@ -179,8 +220,9 @@
     return rules;
   }
 
-  function buildStacks(settings, faces) {
+  function buildStacks(settings, faces, locale) {
     const s = normalizeSettings(settings);
+    const fallback = notionStacks(locale);
     const t = s.typography;
     const face = [];
     const stacks = {};
@@ -206,7 +248,7 @@
         parts.push(quoteFamily(`NFH CJK ${id}`));
       }
       if (slot.cjk) parts.push(quoteFamily(slot.cjk));
-      parts.push(NOTION_STACKS[id]);
+      parts.push(fallback[id]);
       stacks[id] = parts.join(', ');
     }
     return { fontFaceCss: face.join('\n'), stacks };
@@ -227,10 +269,10 @@
     ];
   }
 
-  function buildCss(settings, faces) {
+  function buildCss(settings, faces, locale) {
     const s = normalizeSettings(settings);
     if (!s.enabled) return '';
-    const built = buildStacks(s, faces);
+    const built = buildStacks(s, faces, locale);
     const rules = built.fontFaceCss ? [built.fontFaceCss] : [];
     for (const id of SLOT_IDS) {
       const stack = built.stacks[id];
@@ -240,5 +282,5 @@
     return rules.join('\n');
   }
 
-  return { NOTION_STACKS, SLOT_IDS, SELECTORS, SIZE_SPEC, SMALL_RATIO, SIZE_CONTAINERS, DEFAULT_SETTINGS, DEFAULT_TYPOGRAPHY, PUNCT_RANGE, normalizeSize, normalizeSettings, quoteFamily, buildStack, buildStacks, parseStyle, weightRanges, buildCss };
+  return { NOTION_STACKS, DEFAULT_LOCALE, notionStacks, resolveLocale, SLOT_IDS, SELECTORS, SIZE_SPEC, SMALL_RATIO, SIZE_CONTAINERS, DEFAULT_SETTINGS, DEFAULT_TYPOGRAPHY, PUNCT_RANGE, normalizeSize, normalizeSettings, quoteFamily, buildStack, buildStacks, parseStyle, weightRanges, buildCss };
 });

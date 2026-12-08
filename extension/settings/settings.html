@@ -1,21 +1,21 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="pending">
 <head>
   <meta charset="utf-8">
-  <title>设置 Notion 字体</title>
+  <title>Notion Font Helper</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
   <aside class="sidebar">
-    <button type="button" id="enabled" class="master-row" role="switch" aria-checked="true" aria-label="启用 Notion Font Helper">
-      <span class="master-label">启用 Notion Font Helper</span>
+    <button type="button" id="enabled" class="master-row" role="switch" aria-checked="true" data-i18n-aria-label="enable">
+      <span class="master-label" data-i18n="enable"></span>
       <span class="pill" aria-hidden="true"><span class="knob"></span></span>
     </button>
-    <nav id="nav" class="nav" role="tablist" aria-orientation="vertical" aria-label="字体配置"></nav>
+    <nav id="nav" class="nav" role="tablist" aria-orientation="vertical" data-i18n-aria-label="navLabel"></nav>
     <div class="side-foot">
-      <button type="button" id="refresh" class="ghost"><i data-icon="refresh"></i><span class="label">刷新字体列表</span></button>
-      <button type="button" id="open-about" class="ghost"><i data-icon="info"></i><span class="label">关于</span></button>
+      <button type="button" id="refresh" class="ghost"><i data-icon="refresh"></i><span class="label" data-i18n="refresh"></span></button>
+      <button type="button" id="open-about" class="ghost"><i data-icon="info"></i><span class="label" data-i18n="about"></span></button>
     </div>
   </aside>
 
@@ -27,63 +27,63 @@
       </header>
 
       <div id="slot-view">
-      <section id="preview" class="preview" aria-label="预览">
+      <section id="preview" class="preview" data-i18n-aria-label="preview">
         <div id="preview-page" class="pv-page">
           <div class="pv-title">春水碧于天，画船听雨眠</div>
           <div class="pv-body">Spring waters bluer than the sky; in a painted boat, lulled to sleep by rain.</div>
-          <div class="pv-cite">韦庄 · 菩萨蛮</div>
+          <div class="pv-cite" data-i18n="previewCite"></div>
         </div>
-        <pre id="preview-code" class="pv-code"><span class="tok-c">// 韦庄《菩萨蛮》</span>
+        <pre id="preview-code" class="pv-code"><span class="tok-c" data-i18n="previewCodeComment"></span>
 <span class="tok-k">const</span> verse = <span class="tok-s">"春水碧于天，画船听雨眠"</span>;
 console.log(verse.length); <span class="tok-c">// <span class="tok-n">11</span></span></pre>
       </section>
 
       <section class="form">
         <div class="row">
-          <label for="latin">西文字体</label>
+          <label for="latin" data-i18n="latin"></label>
           <div class="combo" data-key="latin">
-            <input id="latin" type="text" autocomplete="off" spellcheck="false" placeholder="Notion 默认" role="combobox" aria-expanded="false" aria-autocomplete="list">
-            <span class="badge" hidden title="本机字体列表中没有找到该字体">未安装</span>
-            <button type="button" class="clear" hidden aria-label="清除西文字体" title="清除"><i data-icon="x"></i></button>
+            <input id="latin" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="placeholder" role="combobox" aria-expanded="false" aria-autocomplete="list">
+            <span class="badge" hidden data-i18n="notInstalled" data-i18n-title="notInstalledTip"></span>
+            <button type="button" class="clear" hidden data-i18n-aria-label="clearLatin" data-i18n-title="clear"><i data-icon="x"></i></button>
             <ul class="list" role="listbox" hidden></ul>
           </div>
         </div>
         <div class="row">
-          <label for="cjk">中文字体</label>
+          <label for="cjk" data-i18n="cjk"></label>
           <div class="combo" data-key="cjk">
-            <input id="cjk" type="text" autocomplete="off" spellcheck="false" placeholder="Notion 默认" role="combobox" aria-expanded="false" aria-autocomplete="list">
-            <span class="badge" hidden title="本机字体列表中没有找到该字体">未安装</span>
-            <button type="button" class="clear" hidden aria-label="清除中文字体" title="清除"><i data-icon="x"></i></button>
+            <input id="cjk" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="placeholder" role="combobox" aria-expanded="false" aria-autocomplete="list">
+            <span class="badge" hidden data-i18n="notInstalled" data-i18n-title="notInstalledTip"></span>
+            <button type="button" class="clear" hidden data-i18n-aria-label="clearCjk" data-i18n-title="clear"><i data-icon="x"></i></button>
             <ul class="list" role="listbox" hidden></ul>
           </div>
         </div>
         <div class="row">
-          <label id="size-label" for="size">字号 (px)</label>
+          <label id="size-label" for="size"></label>
           <div class="size-line">
             <div id="stepper" class="stepper">
-              <button type="button" id="size-dec" aria-label="减小字号"><i data-icon="minus"></i></button>
+              <button type="button" id="size-dec" data-i18n-aria-label="sizeDec"><i data-icon="minus"></i></button>
               <input id="size" type="text" inputmode="decimal" autocomplete="off" spellcheck="false">
-              <button type="button" id="size-inc" aria-label="增大字号"><i data-icon="plus"></i></button>
+              <button type="button" id="size-inc" data-i18n-aria-label="sizeInc"><i data-icon="plus"></i></button>
             </div>
           </div>
         </div>
       </section>
 
       <footer class="pane-foot">
-        <button type="button" id="reset" class="ghost" title="清除这一项的字体和字号"><i data-icon="reset"></i><span class="label">重置此项</span></button>
+        <button type="button" id="reset" class="ghost" data-i18n-title="resetTip"><i data-icon="reset"></i><span class="label" data-i18n="reset"></span></button>
       </footer>
       </div>
 
       <div id="typo-view" hidden>
-        <h3 class="section-title">混合排版</h3>
+        <h3 class="section-title" data-i18n="mixed"></h3>
         <section class="group">
           <div class="group-row">
-            <span class="group-label" data-tip="“ ” ‘ ’ — … · 等中英文重合的字符显示为全角（同 Vim 的 ambiwidth=double）。">引号等标点显示为全角<i data-icon="info" class="hint-icon"></i></span>
-            <button type="button" id="typo-punct" class="switch" role="switch" aria-checked="false" aria-label="引号等标点显示为全角" aria-describedby="tooltip"><span class="knob"></span></button>
+            <span class="group-label" data-i18n-tip="punctTip"><span data-i18n="punct"></span><i data-icon="info" class="hint-icon"></i></span>
+            <button type="button" id="typo-punct" class="switch" role="switch" aria-checked="false" data-i18n-aria-label="punct" aria-describedby="tooltip"><span class="knob"></span></button>
           </div>
           <div class="group-row">
-            <span class="group-label" data-tip="为非英文字体设置最合适的字重，缺少字重时采用较细版本">自动选择字重<i data-icon="info" class="hint-icon"></i></span>
-            <button type="button" id="typo-light" class="switch" role="switch" aria-checked="true" aria-label="自动选择字重" aria-describedby="tooltip"><span class="knob"></span></button>
+            <span class="group-label" data-i18n-tip="weightTip"><span data-i18n="weight"></span><i data-icon="info" class="hint-icon"></i></span>
+            <button type="button" id="typo-light" class="switch" role="switch" aria-checked="true" data-i18n-aria-label="weight" aria-describedby="tooltip"><span class="knob"></span></button>
           </div>
         </section>
       </div>
@@ -98,11 +98,11 @@ console.log(verse.length); <span class="tok-c">// <span class="tok-n">11</span><
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="dialog-head">
         <h3 id="modal-title">Notion Font Helper</h3>
-        <button type="button" id="modal-close" class="icon-btn" aria-label="关闭"><i data-icon="x"></i></button>
+        <button type="button" id="modal-close" class="icon-btn" data-i18n-aria-label="close"><i data-icon="x"></i></button>
       </div>
-      <p class="hint">为 Notion 桌面版的页面样式与代码自定义字体</p>
+      <p class="hint" data-i18n="aboutDesc"></p>
       <dl class="about">
-        <div><dt>版本</dt><dd id="about-version"></dd></div>
+        <div><dt data-i18n="version"></dt><dd id="about-version"></dd></div>
         <div><dt>GitHub</dt><dd id="about-github"></dd></div>
       </dl>
     </div>
@@ -110,6 +110,7 @@ console.log(verse.length); <span class="tok-c">// <span class="tok-n">11</span><
 
   <style id="nfh-face"></style>
   <script src="../shared/fonts.js"></script>
+  <script src="i18n.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

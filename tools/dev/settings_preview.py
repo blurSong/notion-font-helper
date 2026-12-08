@@ -105,8 +105,8 @@ class Bidi:
 
 
 class Session:
-    def __init__(self, theme, port, out):
-        self.theme, self.out = theme, out
+    def __init__(self, theme, port, out, locale='zh-CN'):
+        self.theme, self.out, self.locale = theme, out, locale
         self.profile = ROOT / ".tools" / "ff-profiles" / f"{time.strftime('%Y%m%d-%H%M%S')}-{theme}"
         self.profile.mkdir(parents=True)
         (self.profile / "user.js").write_text(
@@ -130,7 +130,7 @@ class Session:
         families = sorted({l.strip() for l in FONTS.read_text(encoding="utf-8").splitlines() if l.strip()}, key=str.lower)
         self.settings = json.loads(BACKUP.read_text(encoding="utf-8"))
         manifest = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
-        seed = {"settings": self.settings, "fontCatalog": {"version": 2, "updatedAt": int(time.time() * 1000), "families": families,
+        seed = {"settings": self.settings, **({"notionLocale": self.locale} if self.locale else {}), "fontCatalog": {"version": 2, "updatedAt": int(time.time() * 1000), "families": families,
                                                                    "faces": real_faces.faces_for(sorted({f for sl in self.settings["slots"].values() for f in (sl["latin"], sl["cjk"]) if f}))}}
         self.b.call("script.addPreloadScript", functionDeclaration=SHIM.replace("__SEED__", json.dumps(seed)).replace("__VERSION__", json.dumps(manifest["version"])))
         self.viewport(784, 535)
@@ -151,7 +151,7 @@ class Session:
 
     def shot(self, name):
         data = self.b.call("browsingContext.captureScreenshot", context=self.ctx, origin="viewport")["data"]
-        (self.out / f"{self.theme}-{name}.png").write_bytes(base64.b64decode(data))
+        (self.out / f"{(self.locale or 'nav')[:2]}-{self.theme}-{name}.png").write_bytes(base64.b64decode(data))
 
     def hover(self, selector):
         x, y = self.js(f"const r = document.querySelector({json.dumps(selector)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2];")
@@ -244,8 +244,8 @@ def with_slot(base, slot, **kw):
     return s
 
 
-def run_theme(theme, port, out, report):
-    s = Session(theme, port, out)
+def run_theme(theme, port, out, report, locale='zh-CN'):
+    s = Session(theme, port, out, locale)
     try:
         base = s.settings
         states = {}
@@ -294,7 +294,7 @@ def run_theme(theme, port, out, report):
         s.viewport(1100, 760)
         s.shot("12-settings-large")
         s.viewport(784, 535)
-        report[theme] = states
+        report[f"{locale[:2]}-{theme}"] = states
     finally:
         s.close()
 
@@ -306,8 +306,9 @@ def main():
     out = ROOT / "test-artifacts" / "design" / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True)
     report = {}
-    for theme in ("light", "dark"):
-        run_theme(theme, a.port, out, report)
+    for locale in ("zh-CN", "en"):
+        for theme in ("light", "dark"):
+            run_theme(theme, a.port, out, report, locale)
     (out / "report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     print("saved to", out)
     for t, st in report.items():

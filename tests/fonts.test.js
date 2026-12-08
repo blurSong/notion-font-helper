@@ -267,6 +267,95 @@ test('small-text size is round(size * 0.875), an integer', () => {
   assert.ok(!F.buildCss(sized({ default: { size: null } })).includes('font-size'));
 });
 
+const I18N = require('../extension/settings/i18n.js');
+
+const NOTION_BUNDLE = path.join(__dirname, '..', 'research', 'web', 'chunks', '99676-72ff9b265712ce42.js');
+
+test('notionStacks per locale', () => {
+  const base = { sans: F.notionStacks('en').default, serif: F.notionStacks('en').serif };
+  assert.equal(base.sans, 'ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", Helvetica, "Apple Color Emoji", "Noto Sans Arabic", "Noto Sans Hebrew", Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol"');
+  assert.equal(base.serif, 'Lyon-Text, Georgia, ui-serif, serif');
+  for (const loc of ['en', 'fr', 'zh-CN', 'zh-TW', 'ja-JP', 'ko-KR']) {
+    const s = F.notionStacks(loc);
+    assert.equal(s.mono, 'iawriter-mono, Nitti, Menlo, Courier, monospace', loc);
+    assert.equal(s.code, '"SFMono-Regular", Menlo, Consolas, "PT Mono", "Liberation Mono", Courier, monospace', loc);
+  }
+  assert.ok(F.notionStacks('zh-CN').default.includes('"PingFang SC", "Microsoft YaHei", Helvetica,'));
+  assert.equal(F.notionStacks('zh-CN').serif, 'Lyon-Text, Georgia, "Songti SC", "SimSun", "Noto Serif SC", serif');
+  assert.ok(F.notionStacks('zh-TW').default.includes('"PingFang TC", "Microsoft Jhenghei", Helvetica,'));
+  assert.equal(F.notionStacks('zh-TW').serif, 'Lyon-Text, Georgia, "Songti TC", PMingLiU, "Noto Serif TC", serif');
+  assert.ok(F.notionStacks('ja-JP').default.includes('"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Hiragino Sans GB", "\u30e1\u30a4\u30ea\u30aa", Meiryo'));
+  assert.equal(F.notionStacks('ja-JP').serif, 'Lyon-Text, Georgia, YuMincho, "Yu Mincho", "Hiragino Mincho ProN", "Hiragino Mincho Pro", serif');
+  assert.equal(F.notionStacks('ko-KR').serif, 'Lyon-Text, Georgia,"Nanum Myeongjo", NanumMyeongjo, Batang, "Hiragino Mincho ProN", "Hiragino Mincho Pro", serif');
+  assert.equal(F.notionStacks('ko-KR').default, base.sans);
+  assert.deepEqual(F.notionStacks(undefined), F.notionStacks('zh-CN'));
+  assert.deepEqual(F.NOTION_STACKS, F.notionStacks('zh-CN'));
+  assert.equal(F.DEFAULT_LOCALE, 'zh-CN');
+});
+
+test('notionStacks match Notion\'s bundle verbatim (when the research copy is present)', (t) => {
+  if (!fs.existsSync(NOTION_BUNDLE)) return t.skip('research/ not available');
+  const src = fs.readFileSync(NOTION_BUNDLE, 'utf8');
+  for (const loc of ['zh-CN', 'zh-TW', 'ja-JP', 'ko-KR']) {
+    const s = F.notionStacks(loc);
+    const strings = [s.default, s.serif].filter((x) => x !== F.notionStacks('en').default && x !== F.notionStacks('en').serif);
+    for (const str of strings) assert.ok(src.includes(str.replace(/"/g, '"')), `${loc}: ${str.slice(0, 40)}`);
+  }
+});
+
+test('buildCss: locale parameter', () => {
+  const s = { enabled: true, slots: { default: { latin: 'Lat', cjk: '' }, serif: { latin: 'Ser', cjk: '' } } };
+  assert.equal(F.buildCss(s), F.buildCss(s, undefined, 'zh-CN'));
+  assert.equal(F.buildCss(s), F.buildCss(s, undefined, undefined));
+  const tw = F.buildCss(s, undefined, 'zh-TW');
+  assert.ok(tw.includes('"PingFang TC"') && tw.includes('"Songti TC"') && !tw.includes('PingFang SC'));
+  const en = F.buildCss(s, undefined, 'en');
+  assert.ok(en.includes('"Noto Sans Arabic"') && en.includes('ui-serif') && !en.includes('PingFang'));
+  assert.equal(F.buildStack('serif', { latin: 'X', cjk: '' }, 'ja-JP'), `"X", ${F.notionStacks('ja-JP').serif}`);
+  assert.ok(F.buildStacks(s, undefined, 'ko-KR').stacks.serif.includes('Nanum Myeongjo'));
+});
+
+test('resolveLocale', () => {
+  const r = F.resolveLocale;
+  assert.equal(r('zh', 'TC', null), 'zh-TW');
+  assert.equal(r('zh', 'SC', 'zh-TW'), 'zh-CN');
+  assert.equal(r('zh', null, null), 'zh-CN');
+  assert.equal(r('zh', null, 'zh-TW'), 'zh-TW');
+  assert.equal(r('zh', null, 'en'), 'zh-CN');
+  assert.equal(r('ja', null, null), 'ja-JP');
+  assert.equal(r('ko', 'SC', null), 'ko-KR');
+  assert.equal(r('en', null, 'zh-CN'), 'en');
+  assert.equal(r('fr', null, null), 'fr');
+  assert.equal(r('', null, null), null);
+  assert.equal(r(undefined, null, 'ja-JP'), 'ja-JP');
+  assert.equal(r('ZH', 'TC', null), 'zh-TW');
+  assert.equal(r('EN-us', null, null), 'en');
+});
+
+test('i18n: key parity, no Han in English, uiLanguage', () => {
+  const zh = Object.keys(I18N.STRINGS.zh).sort();
+  const en = Object.keys(I18N.STRINGS.en).sort();
+  assert.deepEqual(en, zh);
+  const han = /[\u3400-\u9fff\u3000-\u303f\uff00-\uffef]/;
+  for (const [k, v] of Object.entries(I18N.STRINGS.en)) assert.ok(!han.test(v), k);
+  for (const k of zh) {
+    const vars = (x) => (x.match(/\{\w+\}/g) || []).sort().join();
+    assert.equal(vars(I18N.STRINGS.en[k]), vars(I18N.STRINGS.zh[k]), k);
+  }
+  const u = I18N.uiLanguage;
+  assert.equal(u('zh-CN', 'en-US'), 'zh');
+  assert.equal(u('zh-TW', 'en-US'), 'zh');
+  assert.equal(u('en', 'zh-CN'), 'en');
+  assert.equal(u('ja-JP', 'zh-CN'), 'en');
+  assert.equal(u(null, 'zh-CN'), 'zh');
+  assert.equal(u(null, 'en-US'), 'en');
+  assert.equal(u(null, null), 'en');
+  assert.equal(u('ZH-cn', null), 'zh');
+  assert.equal(I18N.translate('en', 'sizeRange', { min: 10, max: 40, unit: 'px' }), 'Range 10–40px');
+  assert.equal(I18N.translate('en', 'foundOne', { n: 1 }), 'Found 1 font');
+  assert.equal(I18N.translate('zh', 'size', { unit: '%' }), '字号 (%)');
+});
+
 test('manifest is sane', () => {
   const m = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'));
   assert.equal(m.manifest_version, 3);

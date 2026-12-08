@@ -1,7 +1,8 @@
 (function () {
   'use strict';
   const GITHUB_URL = 'https://github.com/blurSong/notion-font-helper';
-  const { SLOT_IDS, NOTION_STACKS, SIZE_SPEC, DEFAULT_SETTINGS, normalizeSettings, normalizeSize, buildStacks } = NFH;
+  const { SLOT_IDS, notionStacks, SIZE_SPEC, DEFAULT_SETTINGS, normalizeSettings, normalizeSize, buildStacks } = NFH;
+  const { t, setLanguage, uiLanguage } = NFH_I18N;
 
   const ICONS = {
     refresh: '<path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.5v3h-3"/>',
@@ -13,13 +14,6 @@
     check: '<path d="M3.5 8.5l3 3 6-7"/>',
     info: '<circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.4M8 5.1v.2"/>',
     tune: '<path d="M2.5 4.5h6M12 4.5h1.5M2.5 11.5h1.5M7.5 11.5h6"/><circle cx="10.2" cy="4.5" r="1.7"/><circle cx="5.8" cy="11.5" r="1.7"/>',
-  };
-  const SLOTS = {
-    default: { title: '默认', desc: '页面样式为「默认」时的正文与标题' },
-    serif: { title: '衬线', desc: '页面样式为「衬线」时的正文与标题' },
-    mono: { title: '等宽', desc: '页面样式为「等宽」时的正文与标题' },
-    code: { title: '代码', desc: '代码块与行内代码' },
-    typography: { title: '设置', desc: '' },
   };
   const NAV_IDS = [...SLOT_IDS, 'typography'];
   const KEYS = ['latin', 'cjk'];
@@ -37,6 +31,7 @@
   let families = [];
   let familySet = new Set();
   let faces = null;
+  let locale = null; // Notion's locale (storage key notionLocale), null until detected
   let built = { fontFaceCss: '', stacks: {} };
   let catalog = null;
   let saveTimer = 0;
@@ -65,17 +60,17 @@
     saveTimer = setTimeout(async () => {
       settings = normalizeSettings(settings);
       await chrome.storage.local.set({ settings });
-      toast('已保存');
+      toast(t('saved'));
     }, SAVE_DELAY);
   }
 
   function rebuild() {
-    built = buildStacks(settings, faces);
+    built = buildStacks(settings, faces, locale);
     const el = $('nfh-face');
     if (el.textContent !== built.fontFaceCss) el.textContent = built.fontFaceCss;
   }
 
-  const stackFor = (id) => built.stacks[id] || NOTION_STACKS[id];
+  const stackFor = (id) => built.stacks[id] || notionStacks(locale)[id];
 
   /* sidebar */
   function buildNav() {
@@ -88,7 +83,6 @@
       b.dataset.slot = id;
       b.setAttribute('role', 'tab');
       b.innerHTML = '<span class="tile"></span><span class="nav-label"></span>';
-      b.querySelector('.nav-label').textContent = SLOTS[id].title;
       b.addEventListener('click', () => { if (settings.enabled) select(id); });
       b.addEventListener('keydown', (e) => {
         if (!settings.enabled) { e.preventDefault(); return; }
@@ -108,6 +102,7 @@
     for (const b of $('nav').querySelectorAll('.nav-item')) {
       const id = b.dataset.slot;
       const tile = b.querySelector('.tile');
+      b.querySelector('.nav-label').textContent = t(`slot.${id}`);
       if (id === 'typography') {
         if (!tile.firstChild) tile.innerHTML = icon('tune');
       } else {
@@ -191,7 +186,7 @@
       stepper.classList.remove('invalid');
       stepper.removeAttribute('title');
     }
-    $('size-label').textContent = `字号 (${spec.unit})`;
+    $('size-label').textContent = t('size', { unit: spec.unit });
   }
 
   function renderTypo() {
@@ -200,12 +195,13 @@
   }
 
   function renderPane() {
-    $('slot-title').textContent = SLOTS[current].title;
-    $('slot-desc').textContent = SLOTS[current].desc;
+    const desc = current === 'typography' ? '' : t(`slot.${current}.desc`);
+    $('slot-title').textContent = t(`slot.${current}`);
+    $('slot-desc').textContent = desc;
     const typo = current === 'typography';
     $('slot-view').hidden = typo;
     $('typo-view').hidden = !typo;
-    $('slot-desc').hidden = !SLOTS[current].desc;
+    $('slot-desc').hidden = !desc;
     if (typo) {
       renderTypo();
       applyEnabled();
@@ -272,7 +268,7 @@
         li.append(name, tick);
         li.addEventListener('mousedown', (e) => { e.preventDefault(); choose(f); });
         return li;
-      }) : [Object.assign(document.createElement('li'), { className: 'empty', textContent: '没有匹配的字体' })]));
+      }) : [Object.assign(document.createElement('li'), { className: 'empty', textContent: t('noMatch') })]));
       list.hidden = false;
       input.setAttribute('aria-expanded', 'true');
       const r = input.getBoundingClientRect();
@@ -356,7 +352,7 @@
       const n = Number(raw);
       if (!Number.isFinite(n) || n < spec.min || n > spec.max) {
         stepper.classList.add('invalid');
-        stepper.title = `范围 ${spec.min}–${spec.max}${spec.unit === '%' ? '%' : 'px'}`;
+        stepper.title = t('sizeRange', { min: spec.min, max: spec.max, unit: spec.unit === '%' ? '%' : 'px' });
         return;
       }
       stepper.classList.remove('invalid');
@@ -382,10 +378,11 @@
     let tip;
     if (families.length) {
       const d = new Date(catalog.updatedAt);
-      tip = `本机字体 ${families.length} 个 · 更新于 ${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-      if (catalog.error) tip += `（${catalog.error}）`;
+      const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      tip = t(families.length === 1 ? 'catalogTipOne' : 'catalogTip', { n: families.length, time: `${d.getMonth() + 1}/${d.getDate()} ${hhmm}` });
+      if (catalog.error) tip += t('catalogError', { error: catalog.error });
     } else {
-      tip = (catalog && catalog.error) || '在 Notion 页面中点击一下即可完成检测';
+      tip = (catalog && catalog.error) || t('catalogHint');
     }
     b.title = tip;
   }
@@ -396,16 +393,16 @@
     refresh = null;
     const b = $('refresh');
     b.classList.remove('busy');
-    b.querySelector('.label').textContent = '刷新字体列表';
-    if (ok) toast(`已检测到 ${families.length} 个字体`);
-    else toast('字体检测失败', true);
+    b.querySelector('.label').textContent = t('refresh');
+    if (ok) toast(t(families.length === 1 ? 'foundOne' : 'found', { n: families.length }));
+    else toast(t('detectFailed'), true);
   }
 
   function startRefresh() {
     if (refresh) return;
     const b = $('refresh');
     b.classList.add('busy');
-    b.querySelector('.label').textContent = '检测中…';
+    b.querySelector('.label').textContent = t('refreshBusy');
     refresh = { at: Date.now(), timer: setTimeout(() => finishRefresh(false), REFRESH_TIMEOUT) };
     chrome.storage.local.set({ catalogRequestAt: refresh.at });
   }
@@ -452,7 +449,7 @@
     $('modal').addEventListener('mousedown', (e) => { if (e.target === $('modal')) closeModal(); });
   }
 
-  /* popover tooltips on the 设置 rows */
+  /* popover tooltips on the settings rows */
   let tipTimer = 0;
   let tipAnchor = null;
 
@@ -498,6 +495,21 @@
     window.addEventListener('blur', hideTip);
   }
 
+  /* language: follows Notion's (notionLocale), navigator.language is only the fallback */
+  function applyLanguage() {
+    const lang = uiLanguage(locale, navigator.language);
+    setLanguage(lang);
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+    for (const [attr, target] of [['i18nAriaLabel', 'aria-label'], ['i18nTitle', 'title'], ['i18nPlaceholder', 'placeholder']]) {
+      for (const el of document.querySelectorAll(`[data-${attr.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}]`)) el.setAttribute(target, t(el.dataset[attr]));
+    }
+    for (const el of document.querySelectorAll('[data-i18n-tip]')) el.dataset.tip = t(el.dataset.i18nTip);
+    if (refresh) $('refresh').querySelector('.label').textContent = t('refreshBusy');
+    renderCatalog();
+    document.documentElement.classList.remove('pending');
+  }
+
   async function init() {
     for (const el of document.querySelectorAll('i[data-icon]')) el.innerHTML = icon(el.dataset.icon);
     buildNav();
@@ -523,13 +535,20 @@
       changed();
     });
 
-    const r = await chrome.storage.local.get(['settings', 'fontCatalog']);
+    const r = await chrome.storage.local.get(['settings', 'fontCatalog', 'notionLocale']);
     settings = normalizeSettings(r.settings);
+    locale = r.notionLocale || null;
+    applyLanguage();
     applyCatalog(r.fontCatalog);
     renderAll();
 
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
+      if (changes.notionLocale) {
+        locale = changes.notionLocale.newValue || null;
+        applyLanguage();
+        renderAll();
+      }
       if (changes.fontCatalog) applyCatalog(changes.fontCatalog.newValue);
       if (changes.settings) {
         const next = normalizeSettings(changes.settings.newValue);
