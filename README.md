@@ -6,6 +6,8 @@ English | [简体中文](README.zh-CN.md)
 
 A Chrome extension (MV3) that customizes fonts and styles in Notion Desktop, with separate Latin and Chinese fonts. It is loaded through a hidden extension feature built into Notion and does not modify the Notion app itself.
 
+<p align="center"><img src="assets/screenshot-en.png" width="832" alt="Notion Font Helper settings window"></p>
+
 ## Features
 
 There are four font slots, following Notion's own page styles:

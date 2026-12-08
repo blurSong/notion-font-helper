@@ -6,6 +6,8 @@
 
 为 Notion 桌面版自定义字体及样式的 Chrome 扩展（MV3），支持设置「西文字体」和「中文字体」。它通过 Notion 内置的隐藏扩展功能加载，不修改 Notion 程序本身。
 
+<p align="center"><img src="assets/screenshot-zh.png" width="832" alt="Notion Font Helper 设置窗口"></p>
+
 ## 功能
 
 按 Notion 自己的页面样式分为四个字体槽位：

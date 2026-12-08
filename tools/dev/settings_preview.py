@@ -8,6 +8,7 @@ Output: test-artifacts/design/<timestamp>/{light,dark}-<state>.png and report.js
 """
 import argparse
 import base64
+import io
 import itertools
 import json
 import os
@@ -105,8 +106,9 @@ class Bidi:
 
 
 class Session:
-    def __init__(self, theme, port, out, locale='zh-CN'):
+    def __init__(self, theme, port, out, locale='zh-CN', settings_path=None, dpr=None):
         self.theme, self.out, self.locale = theme, out, locale
+        self.settings_path, self.dpr = settings_path or BACKUP, dpr
         self.profile = ROOT / ".tools" / "ff-profiles" / f"{time.strftime('%Y%m%d-%H%M%S')}-{theme}"
         self.profile.mkdir(parents=True)
         (self.profile / "user.js").write_text(
@@ -128,17 +130,21 @@ class Session:
         self.b.call("session.new", capabilities={})
         self.ctx = self.b.call("browsingContext.create", type="tab")["context"]
         families = sorted({l.strip() for l in FONTS.read_text(encoding="utf-8").splitlines() if l.strip()}, key=str.lower)
-        self.settings = json.loads(BACKUP.read_text(encoding="utf-8"))
+        if self.settings_path != BACKUP:  # README mode: the seeded settings' fonts are real, make sure they count as installed
+            seeded = {f for sl in json.loads(Path(self.settings_path).read_text(encoding="utf-8"))["slots"].values() for f in (sl["latin"], sl["cjk"]) if f}
+            families = sorted(set(families) | seeded, key=str.lower)
+        self.settings = json.loads(Path(self.settings_path).read_text(encoding="utf-8"))
         manifest = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
         seed = {"settings": self.settings, **({"notionLocale": self.locale} if self.locale else {}), "fontCatalog": {"version": 2, "updatedAt": int(time.time() * 1000), "families": families,
                                                                    "faces": real_faces.faces_for(sorted({f for sl in self.settings["slots"].values() for f in (sl["latin"], sl["cjk"]) if f}))}}
         self.b.call("script.addPreloadScript", functionDeclaration=SHIM.replace("__SEED__", json.dumps(seed)).replace("__VERSION__", json.dumps(manifest["version"])))
-        self.viewport(784, 535)
+        self.viewport(784, 535, self.dpr)
         self.b.call("browsingContext.navigate", context=self.ctx, url=PAGE, wait="complete")
         time.sleep(1.0)
 
-    def viewport(self, w, h):
-        self.b.call("browsingContext.setViewport", context=self.ctx, viewport={"width": w, "height": h})
+    def viewport(self, w, h, dpr=None):
+        extra = {"devicePixelRatio": dpr} if dpr else {}
+        self.b.call("browsingContext.setViewport", context=self.ctx, viewport={"width": w, "height": h}, **extra)
         time.sleep(0.3)
 
     def js(self, expr):
@@ -299,10 +305,61 @@ def run_theme(theme, port, out, report, locale='zh-CN'):
         s.close()
 
 
+README_SETTINGS = ROOT / "test-artifacts" / "user-settings-backup-20261208-v070.json"
+
+
+def frame_readme_shot(raw):
+    """Rounded corners (20 device px), 2 px border rgba(0,0,0,.10), soft drop shadow, transparent 48 px padding."""
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+    img = Image.open(io.BytesIO(raw)).convert("RGBA")
+    w, h = img.size
+    pad, radius = 48, 20
+    mask = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, w - 1, h - 1), radius=radius, fill=255)
+    img.putalpha(ImageChops.multiply(img.getchannel("A"), mask))
+    border = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(border).rounded_rectangle((0, 0, w - 1, h - 1), radius=radius, outline=(0, 0, 0, 26), width=2)
+    img = Image.alpha_composite(img, border)
+    canvas = Image.new("RGBA", (w + 2 * pad, h + 2 * pad), (0, 0, 0, 0))
+    shadow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    sm = Image.new("L", canvas.size, 0)
+    sm.paste(mask.point(lambda v: int(v * 0.16)), (pad, pad + 8))
+    shadow.putalpha(sm.filter(ImageFilter.GaussianBlur(12)))
+    canvas = Image.alpha_composite(canvas, shadow)
+    canvas.alpha_composite(img, (pad, pad))
+    return canvas
+
+
+def run_readme(port):
+    assets = ROOT / "assets"
+    for locale, name in (("en", "screenshot-en.png"), ("zh-CN", "screenshot-zh.png")):
+        s = Session("light", port, ROOT / "test-artifacts", locale, settings_path=README_SETTINGS, dpr=2)
+        try:
+            s.js("localStorage.setItem('nfh.lastSlot', 'serif'); document.querySelector('[data-slot=serif]').click(); document.activeElement && document.activeElement.blur();")
+            s.leave()
+            s.js("await document.fonts.ready; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));")
+            time.sleep(0.6)
+            state = s.js("return {title: document.getElementById('slot-title').textContent, focus: document.activeElement && document.activeElement.tagName, "
+                         "badges: [...document.querySelectorAll('.badge')].filter(b => !b.hidden).length, toast: document.getElementById('toast').classList.contains('show'), "
+                         "tip: document.getElementById('tooltip').classList.contains('show'), lists: [...document.querySelectorAll('.list')].filter(l => !l.hidden).length, dpr: devicePixelRatio, "
+                         "lang: document.documentElement.lang, serif: [document.getElementById('latin').value, document.getElementById('cjk').value, document.getElementById('size').value]}")
+            print(locale, state)
+            data = s.b.call("browsingContext.captureScreenshot", context=s.ctx, origin="viewport")["data"]
+            out = frame_readme_shot(base64.b64decode(data))
+            out.save(assets / name, optimize=True)
+            print(name, out.size, round((assets / name).stat().st_size / 1024, 1), "KB")
+        finally:
+            s.close()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=9444)
+    ap.add_argument("--readme", action="store_true", help="render the README hero screenshots into assets/ instead of the review set")
     a = ap.parse_args()
+    if a.readme:
+        run_readme(a.port)
+        return
     out = ROOT / "test-artifacts" / "design" / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True)
     report = {}
