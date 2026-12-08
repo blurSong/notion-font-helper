@@ -362,7 +362,7 @@
     refresh = null;
     const b = $('refresh');
     b.classList.remove('busy');
-    b.querySelector('.label').textContent = '刷新字体';
+    b.querySelector('.label').textContent = '刷新字体列表';
     if (ok) toast(`已检测到 ${families.length} 个字体`);
     else toast('字体检测失败', true);
   }

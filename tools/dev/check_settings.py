@@ -199,7 +199,7 @@ def run_checks(c):
     check("reset enabled when the slot has values", c.eval("!document.getElementById('reset').disabled"))
     c.click_selector("#reset")
     sleep(0.6)
-    check("恢复默认 clears fonts and size", slot_state(c, "code") == {"latin": "", "cjk": "", "size": None}, slot_state(c, "code"))
+    check("重置此项 clears fonts and size", slot_state(c, "code") == {"latin": "", "cjk": "", "size": None}, slot_state(c, "code"))
     check("reset disabled when already default", c.eval("document.getElementById('reset').disabled"))
 
     # master switch
@@ -274,7 +274,7 @@ def run_checks(c):
     done = False
     for _ in range(24):
         sleep(0.5)
-        if c.eval("document.querySelector('#refresh .label').textContent") == "刷新字体":
+        if c.eval("document.querySelector('#refresh .label').textContent") == "刷新字体列表":
             done = True
             break
     check("refresh finishes (catalog arrived or timeout)", done)
