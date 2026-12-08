@@ -1,0 +1,6 @@
+.venv/
+.tools/
+research/
+test-artifacts/
+__pycache__/
+*.pyc

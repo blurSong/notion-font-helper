@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>Notion 字体助手</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header>
+    <h1>Notion 字体助手 <small id="version"></small></h1>
+    <span id="saved" class="saved" aria-live="polite"></span>
+    <label class="switch"><input type="checkbox" id="enabled"><span>启用</span></label>
+  </header>
+
+  <main>
+    <div id="cards"></div>
+
+    <section class="panel">
+      <h2>本机字体列表</h2>
+      <p id="catalog-status" class="muted"></p>
+      <button type="button" id="rescan">重新检测字体</button>
+    </section>
+
+    <section class="panel">
+      <h2>导出 / 导入</h2>
+      <textarea id="io" rows="8" spellcheck="false" aria-label="设置 JSON"></textarea>
+      <div class="row">
+        <button type="button" id="export">导出</button>
+        <button type="button" id="copy">复制</button>
+        <button type="button" id="import">导入</button>
+        <span id="io-msg" class="muted" role="status"></span>
+      </div>
+    </section>
+  </main>
+
+  <script src="../shared/fonts.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

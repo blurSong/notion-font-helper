@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Notion Font Helper",
+  "version": "0.1.0",
+  "description": "为 Notion 的默认、衬线、等宽页面样式和代码块自定义字体，界面保持不变。",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Notion 字体助手",
+    "default_popup": "settings/settings.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://*.notion.so/*", "https://*.notion.com/*"],
+      "js": ["shared/fonts.js", "content/content.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
+}
