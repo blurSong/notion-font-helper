@@ -49,8 +49,6 @@ The "Settings" page on the left currently has two "Mixed typesetting" options. T
 - **Full-width punctuation** (off by default): the seven characters “ ” ‘ ’ — … · are drawn full-width with the Chinese font (this only makes a difference if a Latin font is also set), the same as Vim's `ambiwidth=double`. Note that Notion automatically turns typed `"`, `'`, `--` and `...` into these characters, so with this on, quotes, dashes and ellipses in English text also become full-width.
 - **Automatic font weight** (on by default): when the Chinese font lacks a requested weight, the next lighter weight is used; bold (600 and above) is never mapped below 500, so it still looks bolder than body text.
 
-Importing and exporting settings is no longer available.
-
 The font dropdown lists the fonts installed on this computer. On first use, click once anywhere in a Notion page to let the extension detect them.
 
 ## Font size
