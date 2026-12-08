@@ -1,4 +1,4 @@
-"""Notion Font Helper 安装工具（仅标准库）。"""
+"""Installer for Notion Font Helper (standard library only)."""
 import argparse
 import glob
 import json
@@ -32,23 +32,23 @@ def notion_running():
 
 def require_stopped():
     if notion_running():
-        raise NfhError("Notion 正在运行。请先从任务栏托盘图标完全退出 Notion.")
+        raise NfhError("Notion is running. Fully quit it from the tray icon first.")
 
 
 def resolve_notion_dir(arg):
     if arg:
         p = Path(arg)
         if not p.is_dir():
-            raise NfhError(f"找不到 Notion 目录：{p}")
+            raise NfhError(f"Notion directory not found: {p}")
         return p
     appdata = os.environ.get("APPDATA")
     if appdata and (Path(appdata) / "Notion").is_dir():
         return Path(appdata) / "Notion"
     local = os.environ.get("LOCALAPPDATA", "")
     for m in glob.glob(os.path.join(local, "Packages", "*Notion*", "LocalCache", "Roaming", "Notion")):
-        print(f"提示：使用 MSIX 版 Notion 目录：{m}")
+        print(f"Note: using the MSIX Notion directory: {m}")
         return Path(m)
-    raise NfhError("找不到 Notion 数据目录（%APPDATA%\\Notion），请用 --notion-dir 指定。")
+    raise NfhError("Notion data directory (%APPDATA%\\Notion) not found; pass --notion-dir.")
 
 
 class State:
@@ -58,21 +58,21 @@ class State:
             raw = self.path.read_bytes().decode("utf-8-sig")
             self.data = json.loads(raw)
         except FileNotFoundError:
-            raise NfhError(f"找不到 state.json：{self.path}")
+            raise NfhError(f"state.json not found: {self.path}")
         except (ValueError, OSError) as e:
-            raise NfhError(f"无法解析 state.json：{e}")
+            raise NfhError(f"Cannot parse state.json: {e}")
         if not isinstance(self.data, dict):
-            raise NfhError("state.json 格式不正确。")
+            raise NfhError("state.json has an unexpected format.")
         self.trailing_newline = raw.endswith("\n")
         self._before = json.dumps(self.data, sort_keys=True)
 
     def prefs(self):
         app = self.data.setdefault("appState", {})
         if not isinstance(app, dict):
-            raise NfhError("state.json 中的 appState 格式不正确。")
+            raise NfhError("appState in state.json has an unexpected format.")
         prefs = app.setdefault("preferences", {})
         if not isinstance(prefs, dict):
-            raise NfhError("state.json 中的 preferences 格式不正确。")
+            raise NfhError("preferences in state.json has an unexpected format.")
         return prefs
 
     def get_prefs(self):
@@ -134,7 +134,7 @@ def remove_path(p):
 def make_junction(link, target):
     r = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True, text=True, errors="replace")
     if r.returncode != 0:
-        raise NfhError(f"创建目录联接失败：{(r.stdout + r.stderr).strip()}")
+        raise NfhError(f"Failed to create the directory junction: {(r.stdout + r.stderr).strip()}")
 
 
 def ext_version(path):
@@ -172,20 +172,20 @@ def cmd_status(args, nd):
     state = State(nd / "state.json")
     prefs = state.get_prefs()
     ext = nd / "extensions" / EXT_DIRNAME
-    print(f"Notion 运行中：{'是' if notion_running() else '否'}")
-    print(f"Notion 目录：{nd}")
-    print(f"{FLAG_ENABLED}：{prefs.get(FLAG_ENABLED, '未设置')}")
-    print(f"{FLAG_DEBUG}：{prefs.get(FLAG_DEBUG, '未设置')}")
+    print(f"Notion running: {'yes' if notion_running() else 'no'}")
+    print(f"Notion directory: {nd}")
+    print(f"{FLAG_ENABLED}: {prefs.get(FLAG_ENABLED, 'not set')}")
+    print(f"{FLAG_DEBUG}: {prefs.get(FLAG_DEBUG, 'not set')}")
     disabled = prefs.get("disabledExtensions")
-    print(f"在 disabledExtensions 中：{'是' if isinstance(disabled, list) and EXT_NAME in disabled else '否'}")
+    print(f"Listed in disabledExtensions: {'yes' if isinstance(disabled, list) and EXT_NAME in disabled else 'no'}")
     repo_v = ext_version(REPO_EXT)
     if not os.path.lexists(ext):
-        print(f"扩展：未安装（仓库版本 {repo_v}）")
+        print(f"Extension: not installed (repo version {repo_v})")
         return 0
-    kind = "目录联接（开发模式）" if is_junction(ext) else "复制"
+    kind = "directory junction (dev mode)" if is_junction(ext) else "copy"
     v = ext_version(ext)
-    note = "一致" if v == repo_v else "与仓库版本不同，请重新运行 install"
-    print(f"扩展：{ext}（{kind}），已安装版本 {v}，仓库版本 {repo_v}，{note}")
+    note = "up to date" if v == repo_v else "differs from the repo version; run install again"
+    print(f"Extension: {ext} ({kind}), installed version {v}, repo version {repo_v}, {note}")
     return 0
 
 
@@ -201,19 +201,19 @@ def cmd_install(args, nd):
         prefs["disabledExtensions"] = [n for n in disabled if n != EXT_NAME]
     backup = state.save(nd / "nfh-backups")
     if backup:
-        print(f"已备份 state.json：{backup}")
+        print(f"Backed up state.json: {backup}")
     else:
-        print("state.json 无需修改。")
+        print("state.json needs no changes.")
     dest = install_extension(nd / "extensions", args.dev_link)
-    print(f"已安装扩展（{'目录联接' if args.dev_link else '复制'}）：{dest}")
+    print(f"Installed the extension ({'directory junction' if args.dev_link else 'copy'}): {dest}")
     if args.debug_menu:
-        print("\n首次安装的后续步骤：\n"
-              "1. 打开 Notion，按 Alt 键调出菜单栏\n"
-              "2. 菜单 Debug → 勾选「Extensions Enabled」\n"
-              "3. 完全退出并重新启动 Notion")
+        print("\nNext steps for a first install:\n"
+              "1. Open Notion and press Alt to show the menu bar\n"
+              "2. Debug menu -> tick \"Extensions Enabled\"\n"
+              "3. Fully quit and restart Notion")
     else:
-        print("\n启动 Notion 后生效。")
-    print("设置入口：Alt → 视图 → Extensions → Notion Font Helper")
+        print("\nTakes effect when Notion starts.")
+    print("Settings: Alt -> View -> Extensions -> Notion Font Helper")
     return 0
 
 
@@ -224,16 +224,16 @@ def cmd_uninstall(args, nd):
     ours = ext_root / EXT_DIRNAME
     if os.path.lexists(ours):
         remove_path(ours)
-        print(f"已移除：{ours}")
+        print(f"Removed: {ours}")
     else:
-        print("未找到已安装的扩展。")
+        print("No installed extension found.")
     if not ext_root.is_dir() or not any(ext_root.iterdir()):
         state.get_prefs().pop(FLAG_ENABLED, None)
         if state.changed:
-            print(f"extensions 目录已空，已清除 {FLAG_ENABLED}。")
+            print(f"The extensions directory is now empty; cleared {FLAG_ENABLED}.")
     backup = state.save(nd / "nfh-backups")
     if backup:
-        print(f"已备份 state.json：{backup}")
+        print(f"Backed up state.json: {backup}")
     return 0
 
 
@@ -245,22 +245,22 @@ def cmd_debug_menu(args, nd):
     else:
         state.get_prefs().pop(FLAG_DEBUG, None)
     backup = state.save(nd / "nfh-backups")
-    print(f"已备份 state.json：{backup}" if backup else "state.json 无需修改。")
-    print(f"Debug 菜单已{'开启' if args.mode == 'on' else '关闭'}。")
+    print(f"Backed up state.json: {backup}" if backup else "state.json needs no changes.")
+    print(f"Debug menu turned {'on' if args.mode == 'on' else 'off'}.")
     return 0
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="nfh.py", description="Notion Font Helper 安装工具")
-    p.add_argument("--notion-dir", help="Notion 数据目录（默认 %%APPDATA%%\\Notion）")
+    p = argparse.ArgumentParser(prog="nfh.py", description="Installer for Notion Font Helper")
+    p.add_argument("--notion-dir", help="Notion data directory (default %%APPDATA%%\\Notion)")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("status", help="查看状态").set_defaults(fn=cmd_status)
-    ins = sub.add_parser("install", help="安装或更新扩展")
-    ins.add_argument("--dev-link", action="store_true", help="用目录联接指向仓库的 extension/（开发用）")
-    ins.add_argument("--debug-menu", action="store_true", help="同时开启 Notion 的 Debug 菜单")
+    sub.add_parser("status", help="show status").set_defaults(fn=cmd_status)
+    ins = sub.add_parser("install", help="install or update the extension")
+    ins.add_argument("--dev-link", action="store_true", help="link to the repo's extension/ with a directory junction (for development)")
+    ins.add_argument("--debug-menu", action="store_true", help="also turn on Notion's Debug menu")
     ins.set_defaults(fn=cmd_install)
-    sub.add_parser("uninstall", help="卸载扩展").set_defaults(fn=cmd_uninstall)
-    dm = sub.add_parser("debug-menu", help="开启或关闭 Debug 菜单")
+    sub.add_parser("uninstall", help="uninstall the extension").set_defaults(fn=cmd_uninstall)
+    dm = sub.add_parser("debug-menu", help="turn the Debug menu on or off")
     dm.add_argument("mode", choices=["on", "off"])
     dm.set_defaults(fn=cmd_debug_menu)
     return p
@@ -274,7 +274,7 @@ def main(argv=None):
     try:
         return args.fn(args, resolve_notion_dir(args.notion_dir))
     except NfhError as e:
-        print(f"错误：{e}", file=sys.stderr)
+        print(f"Error: {e}", file=sys.stderr)
         return 1
 
 

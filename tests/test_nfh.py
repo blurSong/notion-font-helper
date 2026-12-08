@@ -149,7 +149,7 @@ class NfhTest(unittest.TestCase):
             before = self.state.read_bytes()
             code, _, err = self.cli(*argv, running=True)
             self.assertEqual(code, 1)
-            self.assertIn("请先从任务栏托盘图标完全退出 Notion", err)
+            self.assertIn("Fully quit it from the tray icon first", err)
             self.assertEqual(self.state.read_bytes(), before)
         self.assertFalse(self.ext.exists())
 
@@ -178,11 +178,11 @@ class NfhTest(unittest.TestCase):
     def test_status(self):
         code, out, _ = self.cli("status")
         self.assertEqual(code, 0)
-        self.assertIn("未设置", out)
+        self.assertIn("not set", out)
         self.cli("install")
         code, out, _ = self.cli("status")
-        self.assertIn("复制", out)
-        self.assertIn("一致", out)
+        self.assertIn("(copy)", out)
+        self.assertIn("up to date", out)
 
 
 if __name__ == "__main__":

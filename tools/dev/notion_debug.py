@@ -73,12 +73,12 @@ def send_to_bottom(hwnd):
 def cmd_launch(a):
     if notion_running():
         if port_up(a.port):
-            print(f"Notion 已在调试端口 {a.port} 上运行。")
+            print(f"Notion is already running with the debug port {a.port}.")
             return 0
-        print("Notion 正在运行但没有调试端口；请先让用户完全退出，本工具不会结束进程。", file=sys.stderr)
+        print("Notion is running without a debug port; ask the user to quit it fully (this tool never kills processes).", file=sys.stderr)
         return 1
     if not EXE.exists():
-        print(f"找不到 {EXE}", file=sys.stderr)
+        print(f"Not found: {EXE}", file=sys.stderr)
         return 1
     prev = u32.GetForegroundWindow()
     flags = [f"--remote-debugging-port={a.port}"]
@@ -101,7 +101,7 @@ def cmd_launch(a):
             break
         time.sleep(0.2)
     if not up:
-        print("调试端口未在预期时间内就绪。", file=sys.stderr)
+        print("The debug port did not come up in time.", file=sys.stderr)
         return 1
     if not a.foreground:
         for _ in range(5):  # newly shown windows may appear a little later
@@ -112,7 +112,7 @@ def cmd_launch(a):
                     seen.add(h)
         if prev:
             u32.SetForegroundWindow(prev)
-    print(f"Notion 已启动，调试端口 {a.port}。")
+    print(f"Notion started with debug port {a.port}.")
     return 0
 
 
@@ -120,33 +120,33 @@ def cmd_bottom(a):
     hs = notion_windows()
     for h in hs:
         send_to_bottom(h)
-    print(f"已将 {len(hs)} 个 Notion 窗口置于底层（不激活）。")
+    print(f"Sent {len(hs)} Notion window(s) to the bottom (not activated).")
     return 0
 
 
 def cmd_close(a):
     if not notion_running():
-        print("Notion 未运行。")
+        print("Notion is not running.")
         return 0
     if port_up(a.port):
         cdp.browser_close(a.port)
     else:
-        print("没有调试端口，无法安全关闭；请用户从托盘退出。", file=sys.stderr)
+        print("No debug port, so it cannot be closed safely; ask the user to quit from the tray.", file=sys.stderr)
         return 1
     end = time.time() + 60
     while time.time() < end:
         if not notion_running():
-            print("Notion 已关闭。")
+            print("Notion closed.")
             return 0
         time.sleep(0.5)
-    print("Notion 进程仍在运行（未强制结束）。", file=sys.stderr)
+    print("Notion processes are still running (not force-killed).", file=sys.stderr)
     return 1
 
 
 def cmd_status(a):
-    print(f"Notion 运行中：{'是' if notion_running() else '否'}")
+    print(f"Notion running: {'yes' if notion_running() else 'no'}")
     up = port_up(a.port)
-    print(f"调试端口 {a.port}：{'开启' if up else '关闭'}")
+    print(f"Debug port {a.port}: {'open' if up else 'closed'}")
     if up:
         for t in cdp.list_targets(a.port):
             print(f"  {t['type']}\t{t['url'][:90]}")
