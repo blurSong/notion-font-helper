@@ -88,9 +88,14 @@ test('normalizeSize', () => {
   assert.equal(n('default', 5), 10);
   assert.equal(n('default', 100), 40);
   for (const v of ['abc', null, undefined, '', '  ', NaN, Infinity, {}, []]) assert.equal(n('default', v), null, String(v));
-  assert.equal(n('code', 84.6), 85);
+  assert.equal(n('code', 84.6), null);
+  assert.equal(n('code', 86.4), 86);
   assert.equal(n('code', 30), 50);
   assert.equal(n('code', 999), 150);
+  assert.equal(n('default', 16), null);
+  assert.equal(n('default', '16.2'), null);
+  assert.equal(n('mono', 16), 16);
+  assert.equal(n('code', 85), null);
 });
 
 test('v1 settings migrate to v2', () => {

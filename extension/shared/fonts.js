@@ -76,7 +76,8 @@
     const n = Number(v);
     if (!Number.isFinite(n)) return null;
     const clamped = Math.min(spec.max, Math.max(spec.min, n));
-    return Math.round(clamped / spec.step) * spec.step;
+    const v2 = Math.round(clamped / spec.step) * spec.step;
+    return v2 === spec.notion ? null : v2;
   }
 
   function normalizeSettings(raw) {

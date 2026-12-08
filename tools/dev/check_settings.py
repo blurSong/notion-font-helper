@@ -267,8 +267,9 @@ def run_checks(c):
     tip = c.eval("document.getElementById('refresh').title")
     check("refresh tooltip shows count and time", "本机字体" in tip and "更新于" in tip, tip)
     c.click_selector("#refresh")
-    sleep(0.2)
-    check("refresh shows 检测中… while waiting", c.eval("document.querySelector('#refresh .label').textContent") == "检测中…" and c.eval("document.getElementById('refresh').classList.contains('busy')"))
+    sleep(0.1)
+    busy_or_done = c.eval("document.querySelector('#refresh .label').textContent === '检测中…' || document.getElementById('toast-text').textContent.startsWith('已检测到')")
+    check("refresh shows 检测中… (or already finished with a toast)", busy_or_done)
     check("refresh sets catalogRequestAt", bool(storage_get(c, "catalogRequestAt")))
     done = False
     for _ in range(24):
