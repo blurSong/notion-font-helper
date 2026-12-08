@@ -206,11 +206,14 @@ def cmd_install(args, nd):
         print("state.json 无需修改。")
     dest = install_extension(nd / "extensions", args.dev_link)
     print(f"已安装扩展（{'目录联接' if args.dev_link else '复制'}）：{dest}")
-    print("\n后续步骤：\n"
-          "1. 打开 Notion，按 Alt 键调出菜单栏\n"
-          "2. 菜单 Debug → 勾选「Extensions Enabled」\n"
-          "3. 完全退出并重新启动 Notion\n"
-          "4. 设置入口：Alt → 视图 → Extensions → Notion Font Helper")
+    if args.debug_menu:
+        print("\n首次安装的后续步骤：\n"
+              "1. 打开 Notion，按 Alt 键调出菜单栏\n"
+              "2. 菜单 Debug → 勾选「Extensions Enabled」\n"
+              "3. 完全退出并重新启动 Notion")
+    else:
+        print("\n启动 Notion 后生效。")
+    print("设置入口：Alt → 视图 → Extensions → Notion Font Helper")
     return 0
 
 
