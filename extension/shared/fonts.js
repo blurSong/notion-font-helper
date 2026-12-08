@@ -56,7 +56,7 @@
   };
 
   const emptySlot = () => ({ latin: '', cjk: '', size: null });
-  const DEFAULT_TYPOGRAPHY = { cjkPunctuation: true, cjkLighterWeights: true };
+  const DEFAULT_TYPOGRAPHY = { cjkPunctuation: false, cjkLighterWeights: true };
   const DEFAULT_SETTINGS = {
     schemaVersion: 3,
     enabled: true,

@@ -241,11 +241,11 @@ test('no faces -> identical to the v0.3.2 output', () => {
 
 test('typography normalization (v1/v2/v3)', () => {
   const n = F.normalizeSettings;
-  assert.deepEqual(n({ schemaVersion: 2, slots: {} }).typography, { cjkPunctuation: true, cjkLighterWeights: true });
+  assert.deepEqual(n({ schemaVersion: 2, slots: {} }).typography, { cjkPunctuation: false, cjkLighterWeights: true });
   assert.deepEqual(n({ typography: { cjkPunctuation: false } }).typography, { cjkPunctuation: false, cjkLighterWeights: true });
-  assert.deepEqual(n({ typography: { cjkPunctuation: 'no', cjkLighterWeights: 0 } }).typography, { cjkPunctuation: true, cjkLighterWeights: true });
-  assert.deepEqual(n({ typography: 5 }).typography, { cjkPunctuation: true, cjkLighterWeights: true });
-  assert.deepEqual(n({ typography: { cjkLighterWeights: false, extra: 1 } }).typography, { cjkPunctuation: true, cjkLighterWeights: false });
+  assert.deepEqual(n({ typography: { cjkPunctuation: 'no', cjkLighterWeights: 0 } }).typography, { cjkPunctuation: false, cjkLighterWeights: true });
+  assert.deepEqual(n({ typography: 5 }).typography, { cjkPunctuation: false, cjkLighterWeights: true });
+  assert.deepEqual(n({ typography: { cjkLighterWeights: false, extra: 1 } }).typography, { cjkPunctuation: false, cjkLighterWeights: false });
   assert.equal(n({ schemaVersion: 3 }).schemaVersion, 3);
 });
 

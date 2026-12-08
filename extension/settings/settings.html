@@ -80,8 +80,8 @@ console.log(verse.length); <span class="tok-c">// <span class="tok-n">11</span><
         <h3 class="section-title">混合排版</h3>
         <section class="group">
           <div class="group-row">
-            <span class="group-label" data-tip="重叠的 Unicode 字符使用中文全角显示，与 Vim 的 ambiwidth=double 相同">默认使用全角符号<i data-icon="info" class="hint-icon"></i></span>
-            <button type="button" id="typo-punct" class="switch" role="switch" aria-checked="true" aria-label="默认使用全角符号" aria-describedby="tooltip"><span class="knob"></span></button>
+            <span class="group-label" data-tip="“ ” ‘ ’ — … · 改用中文字体，显示为全角（同 Vim 的 ambiwidth=double）。Notion 会把英文输入的引号等自动替换成这些字符，开启后英文中的也会变成全角。">引号等标点显示为全角<i data-icon="info" class="hint-icon"></i></span>
+            <button type="button" id="typo-punct" class="switch" role="switch" aria-checked="false" aria-label="引号等标点显示为全角" aria-describedby="tooltip"><span class="knob"></span></button>
           </div>
           <div class="group-row">
             <span class="group-label" data-tip="为非英文字体设置最合适的字重，缺少字重时采用较细版本">自动选择字重<i data-icon="info" class="hint-icon"></i></span>
