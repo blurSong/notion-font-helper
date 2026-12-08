@@ -42,6 +42,7 @@
   // Notion sets font-size inline in px on .notion-page-content (16/14 default, 17/15 serif, 15/14 mono;
   // second value = "small text"). Headings, inline code and code blocks are em/% relative to it, so
   // overriding the container scales them like Notion's own style switch. The page title is fixed-size.
+  // Simple-table cell text has its own inline px size that is always container - 2px.
   const SIZE_SPEC = {
     default: { unit: 'px', notion: 16, notionSmall: 14, min: 10, max: 40, step: 0.5 },
     serif: { unit: 'px', notion: 17, notionSmall: 15, min: 10, max: 40, step: 0.5 },
@@ -123,6 +124,7 @@
     return [
       `${c}[style*="font-size: ${spec.notion}px"] {\n  font-size: ${fmt(size)}px !important;\n}`,
       `${c}[style*="font-size: ${spec.notionSmall}px"] {\n  font-size: ${fmt(small)}px !important;\n}`,
+      `${c} .notion-table-cell-text {\n  font-size: calc(1em - 2px) !important;\n}`,
     ];
   }
 

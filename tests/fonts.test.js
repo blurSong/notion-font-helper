@@ -106,13 +106,15 @@ const sized = (o) => ({ enabled: true, slots: o });
 test('size CSS: exact output for worked examples', () => {
   const d = F.SELECTORS.default[0];
   assert.equal(F.buildCss(sized({ default: { size: 18 } })),
-    `${d}[style*="font-size: 16px"] {\n  font-size: 18px !important;\n}\n${d}[style*="font-size: 14px"] {\n  font-size: 15.75px !important;\n}`);
+    `${d}[style*="font-size: 16px"] {\n  font-size: 18px !important;\n}\n${d}[style*="font-size: 14px"] {\n  font-size: 15.75px !important;\n}\n${d} .notion-table-cell-text {\n  font-size: calc(1em - 2px) !important;\n}`);
   assert.equal(F.buildCss(sized({ serif: { size: 20 } })),
     '.notion-page-content[style*="Lyon-Text"][style*="font-size: 17px"] {\n  font-size: 20px !important;\n}\n' +
-    '.notion-page-content[style*="Lyon-Text"][style*="font-size: 15px"] {\n  font-size: 17.65px !important;\n}');
+    '.notion-page-content[style*="Lyon-Text"][style*="font-size: 15px"] {\n  font-size: 17.65px !important;\n}\n' +
+    '.notion-page-content[style*="Lyon-Text"] .notion-table-cell-text {\n  font-size: calc(1em - 2px) !important;\n}');
   assert.equal(F.buildCss(sized({ mono: { size: 18 } })),
     '.notion-page-content[style*="iawriter-mono"][style*="font-size: 15px"] {\n  font-size: 18px !important;\n}\n' +
-    '.notion-page-content[style*="iawriter-mono"][style*="font-size: 14px"] {\n  font-size: 16.8px !important;\n}');
+    '.notion-page-content[style*="iawriter-mono"][style*="font-size: 14px"] {\n  font-size: 16.8px !important;\n}\n' +
+    '.notion-page-content[style*="iawriter-mono"] .notion-table-cell-text {\n  font-size: calc(1em - 2px) !important;\n}');
   assert.equal(F.buildCss(sized({ code: { size: 100 } })),
     '.notion-page-content [style*="SFMono-Regular"] {\n  font-size: 100% !important;\n}');
 });

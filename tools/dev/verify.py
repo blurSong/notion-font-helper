@@ -263,15 +263,17 @@ def compare(style, scenario, settings, base, after, ref):
 
 
 def classify_sizes(bases):
-    """key -> 'rel' | 'fixed' | 'ambiguous' from the default/serif/mono baselines (serif/default ~ 17/16, mono/default ~ 15/16)."""
+    """key -> 'rel' | 'offset' (container +/- constant px, e.g. simple-table cells) | 'fixed' | 'ambiguous' from the default/serif/mono baselines (serif/default ~ 17/16, mono/default ~ 15/16)."""
     d, se, mo = ({e["key"]: e for e in bases[s]} for s in ("default", "serif", "mono"))
     out = {}
     for k, e in d.items():
         if k not in se or k not in mo:
             continue
         a, b, c3 = e["size"], se[k]["size"], mo[k]["size"]
-        if abs(b / a - 17 / 16) <= 0.01 * 17 / 16 and abs(c3 / a - 15 / 16) <= 0.01 * 15 / 16:
+        if abs(b / a - 17 / 16) <= 0.003 * 17 / 16 and abs(c3 / a - 15 / 16) <= 0.003 * 15 / 16:
             out[k] = "rel"
+        elif abs((b - a) - 1) < 0.05 and abs((c3 - a) + 1) < 0.05:
+            out[k] = "offset"
         elif a == b == c3:
             out[k] = "fixed"
         else:
@@ -279,7 +281,7 @@ def classify_sizes(bases):
     return out
 
 
-def compare_size(style, label, base, after, classes):
+def compare_size(style, label, base, after, classes, container_base):
     """Container-relative elements scale by U/N (code elements additionally by 100/85); everything else is unchanged."""
     a = {e["key"]: e for e in after}
     u = SIZE_SCENARIO["slots"][style]["size"]
@@ -298,6 +300,8 @@ def compare_size(style, label, base, after, classes):
             want = e["size"] * u / n
             if CODE_SIG in e["family"].split(",")[0]:
                 want *= 100 / 85
+        elif cls == "offset":
+            want = e["size"] + u * container_base / n - container_base
         if abs(got["size"] - want) <= SIZE_TOL:
             ok += 1
         else:
@@ -310,7 +314,7 @@ def page_px(c):
 
 
 def set_small_text(c, on, title):
-    """Toggle 小号文字 in the page "…" menu (test page only)."""
+    """Toggle 小字号 in the page "…" menu (test page only)."""
     require_test_page(c, title)
     style = page_style(c)
     if (page_px(c) == NOTION_SMALL_PX[style]) == on:
@@ -320,14 +324,14 @@ def set_small_text(c, on, title):
     for _ in range(3):
         B.click_text(c, "外观和布局")
         sleep(1.2)
-        if B._find_text(c, "小号文字", "body", True):
+        if B._find_text(c, "小字号", "body", True):
             break
-    B.click_text(c, "小号文字")
+    B.click_text(c, "小字号")
     sleep(0.8)
     close_menus(c)
     sleep(0.6)
     if (page_px(c) == NOTION_SMALL_PX[style]) != on:
-        raise RuntimeError("could not toggle 小号文字")
+        raise RuntimeError("could not toggle 小字号")
 
 
 def _row(b, a):
@@ -350,10 +354,11 @@ def size_pass(c, order, title, out):
             set_page_style(c, style, title=title)
             set_storage(c, None)
             base = census(c)
+            container_base = page_px(c)
             set_storage(c, SIZE_SCENARIO)
             sleep(0.3)
             after = census(c)
-            results.append(compare_size(style, label, base, after, classes))
+            results.append(compare_size(style, label, base, after, classes, container_base))
             dump[f"{label}:{style}"] = {"base": base, "after": after}
         set_small_text(c, False, title)
     set_storage(c, None)
