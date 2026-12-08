@@ -40,6 +40,7 @@ py -3 tools\nfh.py status | install [--dev-link] [--debug-menu] | uninstall | de
 - `nfh.py` write commands only run with Notion fully quit; tests never touch `%APPDATA%\Notion`.
 - Always close the debug port at the end of a session (`notion_debug.py close`).
 - Never commit `research/`.
+- Reply to the project owner in Chinese (zh-CN); code, comments and commit messages stay English.
 - Public repo (https://github.com/blurSong/notion-font-helper): commit, merge and tag as `blurSong <40037074+blurSong@users.noreply.github.com>`. The machine's git identity uses a different email, so pass `-c user.name=blurSong -c user.email=40037074+blurSong@users.noreply.github.com` every time; do not change git config.
 - The settings window is zh-CN or English depending on Notion's own language (`extension/settings/i18n.js`; both tables must keep identical key sets, checked by tests). CLI output, code comments and identifiers are English. READMEs: `README.md` (English) and `README.zh-CN.md`.
 
