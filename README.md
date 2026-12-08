@@ -104,3 +104,5 @@ py -3 tools\nfh.py uninstall
 ## 致谢
 
 标志中的字形：Source Han Serif / Source Han Sans（SIL OFL 1.1）。
+
+本项目为非官方工具，与 Notion Labs, Inc. 无关；Notion 是其商标。
