@@ -1,113 +1,115 @@
 <p align="center"><img src="assets/logo.svg" width="96" alt="Notion Font Helper"></p>
 
-# 设置 Notion 字体（Notion Font Helper）
+# Notion Font Helper
 
-为 Notion 桌面版自定义字体的 Chrome 扩展（MV3）。它通过 Notion 内置的隐藏扩展功能加载，不修改 Notion 程序本身。
+English | [简体中文](README.zh-CN.md)
 
-## 功能
+A Chrome extension (MV3) that customizes fonts and styles in Notion Desktop, with separate Latin and Chinese fonts. It is loaded through a hidden extension feature built into Notion and does not modify the Notion app itself.
 
-按 Notion 自己的页面样式分为四个字体槽位，每个槽位可分别设置「西文字体」和「中文字体」：
+## Features
 
-| 槽位 | 作用范围 |
+There are four font slots, following Notion's own page styles:
+
+| Slot | What it affects |
 |---|---|
-| 默认 | 页面样式为「默认」的页面：正文、标题和页面标题 |
-| 衬线 | 页面样式为「衬线」的页面 |
-| 等宽 | 页面样式为「等宽」的页面 |
-| 代码 | 页面内容里的代码块和行内代码 |
+| Default | Pages whose style is Default: body text, headings and page title |
+| Serif | Pages whose style is Serif |
+| Mono | Pages whose style is Mono |
+| Code | Code blocks and inline code inside page content |
 
-- **界面保持不变**：侧边栏、顶栏、标签栏、菜单、评论、属性面板、搜索、设置等都不会被修改。
-- 两个字体都留空的槽位不会被修改；另有总开关。
-- 修改后即时生效，无需刷新。
-- 字体的回退顺序：西文字体 → 中文字体 → Notion 原有字体。
+- **The UI stays unchanged**: sidebar, top bar, tab bar, menus, comments, properties panel, search and settings are never modified.
+- A slot with both fonts empty is left untouched; there is also a master switch.
+- Changes apply instantly, with no reload.
+- Font fallback order: Latin font → Chinese font → Notion's own fonts (which depend on Notion's language).
 
-## 首次安装
+## First-time install
 
-需要 Windows、Python 3.12（`py -3`）。
+Requires Windows and Python 3.12 (`py -3`).
 
-1. 获取代码：`git clone https://github.com/blurSong/notion-font-helper.git`，或在仓库页面选择 Code → Download ZIP 后解压。
-2. 从任务栏托盘图标**完全退出** Notion（仅关闭窗口是不够的）。
-3. 在本仓库目录运行：
+1. Get the code: `git clone https://github.com/blurSong/notion-font-helper.git`, or choose Code → Download ZIP on the repository page and unzip it.
+2. **Fully quit** Notion from the tray icon (closing the window is not enough).
+3. In the repository folder, run:
 
    ```
    py -3 tools\nfh.py install --debug-menu
    ```
 
-4. 打开 Notion，按 `Alt` 调出菜单栏，选择 `Debug` → 勾选 `Extensions Enabled`。
-5. 完全退出并重新启动 Notion。
-6. （可选）退出 Notion 后运行 `py -3 tools\nfh.py debug-menu off` 隐藏 Debug 菜单。扩展开关已保存，不受影响。
+4. Open Notion, press `Alt` to show the menu bar, and choose `Debug` → tick `Extensions Enabled`.
+5. Fully quit and restart Notion.
+6. (Optional) After quitting Notion, run `py -3 tools\nfh.py debug-menu off` to hide the Debug menu. The extensions switch is already saved and is not affected.
 
-## 打开设置
+## Opening the settings
 
-`Alt` → `视图` → `Extensions` → `Notion Font Helper`，会弹出设置窗口。
+`Alt` → `View` → `Extensions` → `Notion Font Helper` opens the settings window. The window follows Notion's language: Chinese when Notion is set to Chinese, English otherwise.
 
-窗口左上角整行是总开关「启用 Notion Font Helper」；关闭后下面的所有设置都不可修改。左侧选择要配置的项目（默认 / 衬线 / 等宽 / 代码），右侧编辑：预览、西文字体、中文字体和字号；字号框默认以灰色显示 Notion 的默认值，点 + / − 或按 ↑ / ↓ 即可从该值开始调整。左下角的「刷新字体列表」重新检测本机字体，「关于」显示版本和 GitHub 地址。
+The whole top-left row is the master switch, "Enable Notion Font Helper"; while it is off, nothing below can be changed. Pick an item on the left (Default / Serif / Mono / Code) and edit it on the right: preview, Latin font, Chinese font and size. The size field shows Notion's default value in gray; click + / − or press ↑ / ↓ to start adjusting from it. "Refresh font list" at the bottom left re-detects the installed fonts, and "About" shows the version and the GitHub address.
 
-左侧的「设置」页目前有「混合排版」两项，只对设置了中文字体的项生效（鼠标移到名称上可看到说明）：
+The "Settings" page on the left currently has two "Mixed typesetting" options. They only apply to slots that have a Chinese font (hover a name to see its description):
 
-- **引号等标点显示为全角**（默认关闭）：“ ” ‘ ’ — … · 这七个字符改用中文字体显示为全角（需要同时设置西文字体才有区别），与 Vim 的 `ambiwidth=double` 相同。注意 Notion 会把英文输入的 `"` `'` `--` `...` 自动替换成这些字符，所以开启后英文里的引号、破折号和省略号也会变成全角。
-- **自动选择字重**（默认开启）：中文字体缺少某个字重时，使用细一档的字重；粗体（600 及以上）不会低于 500，仍然比正文粗。
+- **Full-width punctuation** (off by default): the seven characters “ ” ‘ ’ — … · are drawn full-width with the Chinese font (this only makes a difference if a Latin font is also set), the same as Vim's `ambiwidth=double`. Note that Notion automatically turns typed `"`, `'`, `--` and `...` into these characters, so with this on, quotes, dashes and ellipses in English text also become full-width.
+- **Automatic font weight** (on by default): when the Chinese font lacks a requested weight, the next lighter weight is used; bold (600 and above) is never mapped below 500, so it still looks bolder than body text.
 
-已不再提供设置的导入 / 导出。
+Importing and exporting settings is no longer available.
 
-字体下拉列表来自本机已安装字体。首次使用时，在任意 Notion 页面中点击一下即可完成字体检测。
+The font dropdown lists the fonts installed on this computer. On first use, click once anywhere in a Notion page to let the extension detect them.
 
-## 字号
+## Font size
 
-默认、衬线、等宽三个槽位可设置「字号」（正文字号，单位 px，10–40，支持 0.5 步进）；留空保持 Notion 默认（默认 16px、衬线 17px、等宽 15px）。
+The Default, Serif and Mono slots have a Size setting (body size in px, 10–40, in 0.5 steps). Leave it empty to keep Notion's default (16px for Default, 17px for Serif, 15px for Mono).
 
-- 影响范围：正文和各级标题按 Notion 自身的比例一起缩放；行内代码和代码块也随之缩放。开启「小字号」的页面使用设置值的 0.875 倍并四舍五入为整数 px（例如设为 18px，小字号页面为 16px）。
-- 不受影响：页面标题、数据库单元格等固定字号的部分，以及所有界面元素。
-- 代码槽位的字号是相对周围文字的百分比（50–150%），Notion 默认为 85%。
-- 字号可以只设置而不设置字体。「重置此项」会同时清除这一项的字体和字号。
-- 字号很大时，悬停出现的拖动手柄（⋮⋮ 和 +）位置可能略有偏差，仅影响外观。
+- What it affects: body text and headings scale together in Notion's own proportions, and inline code and code blocks follow. Pages with "Small text" turned on use 0.875 × the chosen size rounded to a whole px (for example 18px gives 16px on small-text pages).
+- What it does not affect: fixed-size parts such as the page title and database cells, and all UI elements.
+- The Code slot's size is a percentage of the surrounding text (50–150%); Notion's default is 85%.
+- You can set a size without setting fonts. "Reset" clears this item's fonts and size.
+- At very large sizes, the drag handles (⋮⋮ and +) that appear on hover may be slightly misplaced. This is cosmetic only.
 
-## 字体小提示
+## Font tips
 
-- 只设置「中文字体」时，西文字符会使用该字体自带的西文字形。
-- 只设置「西文字体」时，中文仍使用 Notion 原有的中文字体。
-- 想要中西文混排：西文字体选西文字体，中文字体选中文字体。
-- 字体名需与系统中的字体族名一致；未找到时会显示提示，但仍会保存。
+- If only the Chinese font is set, Latin characters use that font's own Latin glyphs.
+- If only the Latin font is set, Chinese text still uses Notion's own Chinese font.
+- For mixed text: choose a Latin font as the Latin font and a Chinese font as the Chinese font.
+- The font name must match the font family name on your system. A warning is shown when it is not found, but the value is still saved.
 
-## 更新
+## Updating
 
-退出 Notion 后再次运行 `py -3 tools\nfh.py install`，会覆盖安装最新版本。查看状态：
+After quitting Notion, run `py -3 tools\nfh.py install` again to install the latest version over the old one. To check the status:
 
 ```
 py -3 tools\nfh.py status
 ```
 
-开发时可用 `install --dev-link` 创建指向仓库 `extension\` 的目录联接，修改代码后重启 Notion 即可。
+For development, `install --dev-link` creates a directory junction to the repository's `extension\` folder, so you only need to restart Notion after editing the code.
 
-## 卸载
+## Uninstalling
 
-退出 Notion 后运行：
+After quitting Notion, run:
 
 ```
 py -3 tools\nfh.py uninstall
 ```
 
-只会删除本扩展；若 `extensions` 目录因此变空，会同时清除扩展开关。每次修改 `state.json` 前都会备份到 Notion 目录下的 `nfh-backups\`（保留最近 10 份）。
+Only this extension is removed; if the `extensions` folder becomes empty, the extensions switch is cleared as well. Before every change to `state.json`, a backup is saved to `nfh-backups\` in the Notion folder (the latest 10 are kept).
 
-## 故障排查
+## Troubleshooting
 
-- **菜单里没有 Extensions**：确认已勾选 Debug → Extensions Enabled 并重启过；运行 `status` 检查两个开关和安装路径。
-- **字体没有变化**：确认设置中「启用」已打开、槽位里填了字体，且该页面的样式与槽位对应；Notion 更新后页面结构可能变化，需要调整选择器。
-- **字体下拉列表为空**：在 Notion 页面中点击一下，再回到设置点「刷新字体列表」。
-- **Notion 更新后扩展消失或失效**：重新运行 `install`。
-- **安装时提示 Notion 正在运行**：从托盘图标完全退出后重试。
+- **No Extensions entry in the menu**: make sure Debug → Extensions Enabled is ticked and Notion has been restarted; run `status` to check both switches and the install path.
+- **Fonts do not change**: make sure "Enable Notion Font Helper" is on, the slot has a font, and the page's style matches the slot. After a Notion update the page structure may change and the selectors may need adjusting.
+- **The font dropdown is empty**: click once in a Notion page, then go back to the settings and click "Refresh font list".
+- **The extension disappears or stops working after a Notion update**: run `install` again.
+- **Install says `Notion is running. Fully quit it from the tray icon first.`**: quit Notion fully from the tray icon and try again.
 
-## 限制
+## Limitations
 
-- 依赖 Notion 内部的隐藏功能和页面结构，Notion 更新后可能失效。
-- 导出的文件（PDF、HTML 等）不受影响。
-- 暂不支持行高设置。
+- It relies on a hidden internal Notion feature and on Notion's page structure, so it may break after a Notion update.
+- Exported files (PDF, HTML, etc.) are not affected.
+- Line height is not supported yet.
 
-## 许可
+## License
 
-本项目以 [Apache License 2.0](LICENSE) 发布。
+Released under the [Apache License 2.0](LICENSE).
 
-## 致谢
+## Credits
 
-标志中的字形：Source Han Serif / Source Han Sans（SIL OFL 1.1）。
+Logo glyph: Source Han Serif (SIL OFL 1.1).
 
-本项目为非官方工具，与 Notion Labs, Inc. 无关；Notion 是其商标。
+This is an unofficial tool. It is not affiliated with Notion Labs, Inc.; Notion is their trademark.
