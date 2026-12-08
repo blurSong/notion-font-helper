@@ -1,4 +1,4 @@
-# Notion 字体助手（Notion Font Helper）
+# 设置 Notion 字体（Notion Font Helper）
 
 为 Notion 桌面版自定义字体的 Chrome 扩展（MV3）。它通过 Notion 内置的隐藏扩展功能加载，不修改 Notion 程序本身。
 

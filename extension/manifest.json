@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Notion Font Helper",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "为 Notion 的默认、衬线、等宽页面样式和代码块自定义字体，界面保持不变。",
   "icons": {
     "16": "icons/icon16.png",
@@ -10,7 +10,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "Notion 字体助手",
+    "default_title": "设置 Notion 字体",
     "default_popup": "settings/settings.html",
     "default_icon": {
       "16": "icons/icon16.png",
