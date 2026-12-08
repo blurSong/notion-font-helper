@@ -3,7 +3,7 @@ r"""Generate the logo assets (needs Pillow + fontTools in .venv).
   extension/icons/icon{16,32,48,128}.png, assets/logo.svg, assets/logo-512.png, assets/logo-1024.png, assets/social-preview.png
 
 Design: a black-and-white box in perspective (white front face with a black border, black top/left depth faces) with a
-black serif 「A」 (Source Han Serif SC Heavy) on the front. Raster and SVG share one layout (`build`). Font is SIL OFL 1.1.
+black serif "A" (Source Han Serif SC Heavy) on the front. Raster and SVG share one layout (`build`). Font is SIL OFL 1.1.
 """
 import math
 import os
@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 USER_FONTS = Path(os.environ["LOCALAPPDATA"]) / "Microsoft" / "Windows" / "Fonts"
 FONT_A = USER_FONTS / "SourceHanSerifSC-Heavy.otf"
 FONT_LATIN_TITLE = Path(r"C:\Windows\Fonts\Geist-Bold.ttf")
-FONT_TAGLINE = USER_FONTS / "SourceHanSansSC-Medium.otf"
+FONT_TAGLINE = Path(r"C:\Windows\Fonts\Geist-Regular.ttf")
 
 INK = "#111111"
 WHITE = "#ffffff"
@@ -181,15 +181,23 @@ def social(logo):
     W, H = 1280, 640
     img = Image.new("RGB", (W, H), "#ffffff")
     ls = 300
-    lx, ly = 150, (H - ls) // 2
+    ly = (H - ls) // 2
     tile = logo.resize((ls, ls), Image.LANCZOS)
-    img.paste(tile, (lx, ly), tile)
     d = ImageDraw.Draw(img)
     title_f = ImageFont.truetype(str(FONT_LATIN_TITLE), 76)
-    tag_f = ImageFont.truetype(str(FONT_TAGLINE), 34)
-    title, tag = "Notion Font Helper", "为 Notion 桌面版自定义中西文字体"
+    title, tag = "Notion Font Helper", "Custom Latin and CJK fonts for Notion Desktop"
     tb = d.textbbox((0, 0), title, font=title_f, anchor="ls")
-    gb = d.textbbox((0, 0), tag, font=tag_f, anchor="ls")
+    # largest tagline size <= 34 that is no wider than the title
+    for tag_size in range(34, 10, -1):
+        tag_f = ImageFont.truetype(str(FONT_TAGLINE), tag_size)
+        gb = d.textbbox((0, 0), tag, font=tag_f, anchor="ls")
+        if gb[2] - gb[0] <= tb[2] - tb[0]:
+            break
+    # centre the group by visible bounds: the cube's visible left edge and the text block's right edge get equal margins
+    visible_left = tile.getchannel("A").getbbox()[0]
+    text_w = max(tb[2] - tb[0], gb[2] - gb[0])
+    lx = round((W - ls - 64 - text_w - visible_left) / 2)
+    img.paste(tile, (lx, ly), tile)
     gap = 30
     block_h = (tb[3] - tb[1]) + gap + (gb[3] - gb[1])
     top = (H - block_h) / 2
