@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const GITHUB_URL = '';
+  const GITHUB_URL = 'https://github.com/blurSong/notion-font-helper';
   const { SLOT_IDS, NOTION_STACKS, SIZE_SPEC, DEFAULT_SETTINGS, normalizeSettings, normalizeSize, buildStacks } = NFH;
 
   const ICONS = {
@@ -432,7 +432,7 @@
     const gh = $('about-github');
     gh.replaceChildren();
     if (GITHUB_URL) {
-      gh.append(Object.assign(document.createElement('a'), { href: GITHUB_URL, textContent: GITHUB_URL, target: '_blank', rel: 'noreferrer' }));
+      gh.append(Object.assign(document.createElement('a'), { href: GITHUB_URL, textContent: GITHUB_URL }));
     } else {
       gh.textContent = '—';
       gh.classList.add('muted');

@@ -7,7 +7,7 @@ Unpacked MV3 Chrome extension that Notion Desktop loads via its hidden extension
 - `extension/manifest.json`: MV3; action popup = settings page (Notion opens it in a BrowserWindow); content script at `document_start` on `*.notion.so`/`*.notion.com`.
 - `extension/shared/fonts.js`: UMD (content script, settings page, node). Stacks, **selectors (`SELECTORS`, the one place to edit)**, `normalizeSettings`, `quoteFamily`, `buildStack`, `buildCss`.
 - `extension/content/content.js`: injects `<style id="notion-font-helper">`, live updates, font catalog via `queryLocalFonts()`.
-- `extension/settings/`: Chinese settings UI (custom comboboxes, preview, import/export).
+- `extension/settings/`: Chinese settings UI (custom comboboxes, preview, 关于 dialog).
 - `tools/nfh.py`: install/uninstall/status/debug-menu CLI (stdlib only, system Python via `py -3`).
 - `tools/dev/`: `cdp.py`, `notion_debug.py`, `verify.py`, `make_icons.py` (run with `.venv`).
 - `tests/`: `fonts.test.js` (node --test), `test_nfh.py` (unittest, temp dirs only).
@@ -40,6 +40,7 @@ py -3 tools\nfh.py status | install [--dev-link] [--debug-menu] | uninstall | de
 - `nfh.py` write commands only run with Notion fully quit; tests never touch `%APPDATA%\Notion`.
 - Always close the debug port at the end of a session (`notion_debug.py close`).
 - Never commit `research/`.
+- Public repo (https://github.com/blurSong/notion-font-helper): commit, merge and tag as `blurSong <40037074+blurSong@users.noreply.github.com>`. The machine's git identity uses a different email, so pass `-c user.name=blurSong -c user.email=40037074+blurSong@users.noreply.github.com` every time; do not change git config.
 - User-facing text is zh-CN; code identifiers and this file are English.
 
 ## Live-testing notes
@@ -70,7 +71,7 @@ Live findings (v0.2.0): Notion's menu label is 小字号 (操作 > 外观和布�
 
 ## Settings window v0.5.0
 
-UI-only revision: header row `#enabled` is the master switch (whole row, `role=switch`); while OFF every pane control is `disabled`, nav items are `aria-disabled`, only 刷新字体列表 / 关于 work, so `check_settings.py` runs with the switch ON. Nav items have no summaries. The `typography` nav id is shown as 「设置」 (section 混合排版, custom tooltips via `data-tip`, `#tooltip`). Import/export was removed; 关于 modal reads `GITHUB_URL` (empty -> "—") at the top of `settings.js`. `fonts.js`/`content.js` and the storage schema are unchanged.
+UI-only revision: header row `#enabled` is the master switch (whole row, `role=switch`); while OFF every pane control is `disabled`, nav items are `aria-disabled`, only 刷新字体列表 / 关于 work, so `check_settings.py` runs with the switch ON. Nav items have no summaries. The `typography` nav id is shown as 「设置」 (section 混合排版, custom tooltips via `data-tip`, `#tooltip`). Import/export was removed; 关于 modal renders `GITHUB_URL` (set to the GitHub repo; empty would show "—") at the top of `settings.js`. Settings-window links must be plain same-window `<a href>` (no `target=_blank` / `window.open`): from the Notion 7.46.1 main bundle, a navigation guard on every webContents (`will-navigate`) sends non-Notion http(s) URLs to `shell.openExternal`, while the extension popup has no window-open handler, so `target=_blank` would open a bare Electron window. `fonts.js`/`content.js` and the storage schema are unchanged.
 
 ## Small-text size (v0.6.0)
 

@@ -24,16 +24,17 @@
 
 需要 Windows、Python 3.12（`py -3`）。
 
-1. 从任务栏托盘图标**完全退出** Notion（仅关闭窗口是不够的）。
-2. 在本仓库目录运行：
+1. 获取代码：`git clone https://github.com/blurSong/notion-font-helper.git`，或在仓库页面选择 Code → Download ZIP 后解压。
+2. 从任务栏托盘图标**完全退出** Notion（仅关闭窗口是不够的）。
+3. 在本仓库目录运行：
 
    ```
    py -3 tools\nfh.py install --debug-menu
    ```
 
-3. 打开 Notion，按 `Alt` 调出菜单栏，选择 `Debug` → 勾选 `Extensions Enabled`。
-4. 完全退出并重新启动 Notion。
-5. （可选）退出 Notion 后运行 `py -3 tools\nfh.py debug-menu off` 隐藏 Debug 菜单。扩展开关已保存，不受影响。
+4. 打开 Notion，按 `Alt` 调出菜单栏，选择 `Debug` → 勾选 `Extensions Enabled`。
+5. 完全退出并重新启动 Notion。
+6. （可选）退出 Notion 后运行 `py -3 tools\nfh.py debug-menu off` 隐藏 Debug 菜单。扩展开关已保存，不受影响。
 
 ## 打开设置
 
@@ -91,7 +92,7 @@ py -3 tools\nfh.py uninstall
 
 - **菜单里没有 Extensions**：确认已勾选 Debug → Extensions Enabled 并重启过；运行 `status` 检查两个开关和安装路径。
 - **字体没有变化**：确认设置中「启用」已打开、槽位里填了字体，且该页面的样式与槽位对应；Notion 更新后页面结构可能变化，需要调整选择器。
-- **字体下拉列表为空**：在 Notion 页面中点击一下，再回到设置点「重新检测字体」。
+- **字体下拉列表为空**：在 Notion 页面中点击一下，再回到设置点「刷新字体列表」。
 - **Notion 更新后扩展消失或失效**：重新运行 `install`。
 - **安装时提示 Notion 正在运行**：从托盘图标完全退出后重试。
 
@@ -100,6 +101,10 @@ py -3 tools\nfh.py uninstall
 - 依赖 Notion 内部的隐藏功能和页面结构，Notion 更新后可能失效。
 - 导出的文件（PDF、HTML 等）不受影响。
 - 暂不支持行高设置。
+
+## 许可
+
+本项目以 [Apache License 2.0](LICENSE) 发布。
 
 ## 致谢
 

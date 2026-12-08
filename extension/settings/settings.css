@@ -162,3 +162,4 @@ h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
 .about dd { margin: 0; }
 .about dd.muted { color: var(--muted); }
 .about a { color: var(--accent); text-decoration: none; }
+.about a:hover { text-decoration: underline; }
