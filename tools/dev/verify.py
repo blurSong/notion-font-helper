@@ -473,7 +473,7 @@ def font_probe(c, user, faces):
                 for slot in PROBE_VARIANTS:
                     cfg = user["slots"][slot]
                     cjk_rows = next((r for f, r in faces.items() if f.lower() == cfg["cjk"].lower()), None)
-                    lat_rows = next((r for f, r in faces.items() if f.lower() == cfg["latin"].lower()), None)
+                    lat_rows = next((r for f, r in faces.items() if f.lower() == cfg["latin"].lower()), None) if cfg["latin"] else None
                     if not cjk_rows:
                         continue
                     cjk_ps = {r[1] for r in cjk_rows}
@@ -519,7 +519,8 @@ def main():
     out = ROOT / "test-artifacts" / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True)
     c, target = cdp.active_page(a.port)
-    require_test_page(c, title)
+    if not a.probe:
+        require_test_page(c, title)
     original = c.eval_isolated("chrome.storage.local.get('settings').then(r => r.settings || null)")
     if a.probe:
         faces = c.eval_isolated("chrome.storage.local.get('fontCatalog').then(r => (r.fontCatalog && r.fontCatalog.faces) || {})")
