@@ -8,17 +8,14 @@
 </head>
 <body>
   <aside class="sidebar">
-    <div class="side-head">
-      <div class="brand-row">
-        <h1>设置 Notion 字体</h1>
-        <button type="button" id="enabled" class="switch" role="switch" aria-checked="true" aria-label="启用自定义字体" title="启用自定义字体"><span class="knob"></span></button>
-      </div>
-      <div id="subtitle" class="subtitle"></div>
-    </div>
+    <button type="button" id="enabled" class="master-row" role="switch" aria-checked="true" aria-label="启用 Notion Font Helper">
+      <span class="master-label">启用 Notion Font Helper</span>
+      <span class="pill" aria-hidden="true"><span class="knob"></span></span>
+    </button>
     <nav id="nav" class="nav" role="tablist" aria-orientation="vertical" aria-label="字体配置"></nav>
     <div class="side-foot">
       <button type="button" id="refresh" class="ghost"><i data-icon="refresh"></i><span class="label">刷新字体列表</span></button>
-      <button type="button" id="open-io" class="ghost"><i data-icon="swap"></i><span class="label">导入 / 导出</span></button>
+      <button type="button" id="open-about" class="ghost"><i data-icon="info"></i><span class="label">关于</span></button>
     </div>
   </aside>
 
@@ -80,22 +77,15 @@ console.log(verse.length); <span class="tok-c">// <span class="tok-n">11</span><
       </div>
 
       <div id="typo-view" hidden>
-        <section id="typo-preview" class="preview" aria-label="预览">
-          <div id="typo-lines">
-            <div class="tv-title">画船听雨眠 Heading</div>
-            <div class="tv-line">“春水碧于天，画船听雨眠。”——韦庄·《菩萨蛮》</div>
-            <div class="tv-line">人人尽说‘江南好’……</div>
+        <h3 class="section-title">混合排版</h3>
+        <section class="group">
+          <div class="group-row">
+            <span class="group-label" data-tip="重叠的 Unicode 字符使用中文全角显示，与 Vim 的 ambiwidth=double 相同">默认使用全角符号<i data-icon="info" class="hint-icon"></i></span>
+            <button type="button" id="typo-punct" class="switch" role="switch" aria-checked="true" aria-label="默认使用全角符号" aria-describedby="tooltip"><span class="knob"></span></button>
           </div>
-          <div id="typo-note" class="typo-note" hidden>在「默认」中设置中文字体后可预览效果</div>
-        </section>
-        <section class="toggles">
-          <div class="toggle-row">
-            <div class="toggle-text"><div class="toggle-label">中文标点使用中文字体</div><div class="toggle-desc">“ ” ‘ ’ — … · 改用中文字体显示，与 Vim 的 ambiwidth=double 相同</div></div>
-            <button type="button" id="typo-punct" class="switch" role="switch" aria-checked="true" aria-label="中文标点使用中文字体"><span class="knob"></span></button>
-          </div>
-          <div class="toggle-row">
-            <div class="toggle-text"><div class="toggle-label">中文字重偏细</div><div class="toggle-desc">中文缺少某个字重时用细一档的字重，粗体仍比正文粗</div></div>
-            <button type="button" id="typo-light" class="switch" role="switch" aria-checked="true" aria-label="中文字重偏细"><span class="knob"></span></button>
+          <div class="group-row">
+            <span class="group-label" data-tip="为非英文字体设置最合适的字重，缺少字重时采用较细版本">自动选择字重<i data-icon="info" class="hint-icon"></i></span>
+            <button type="button" id="typo-light" class="switch" role="switch" aria-checked="true" aria-label="自动选择字重" aria-describedby="tooltip"><span class="knob"></span></button>
           </div>
         </section>
       </div>
@@ -104,19 +94,20 @@ console.log(verse.length); <span class="tok-c">// <span class="tok-n">11</span><
 
   <div id="toast" class="toast" role="status" aria-live="polite"><i data-icon="check"></i><span id="toast-text"></span></div>
 
+  <div id="tooltip" class="tooltip" role="tooltip"></div>
+
   <div id="modal" class="overlay" hidden>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="dialog-head">
-        <h3 id="modal-title">导入 / 导出</h3>
+        <h3 id="modal-title">关于</h3>
         <button type="button" id="modal-close" class="icon-btn" aria-label="关闭"><i data-icon="x"></i></button>
       </div>
-      <p class="hint">复制下方内容即可备份；粘贴设置后点击「导入」。</p>
-      <textarea id="io" spellcheck="false" aria-label="设置 JSON"></textarea>
-      <div class="dialog-foot">
-        <span id="io-msg" class="io-msg" role="status"></span>
-        <button type="button" id="copy" class="btn">复制</button>
-        <button type="button" id="import" class="btn primary">导入</button>
-      </div>
+      <p class="hint">为 Notion 桌面版的页面样式与代码自定义字体</p>
+      <dl class="about">
+        <div><dt>名称</dt><dd>Notion Font Helper</dd></div>
+        <div><dt>版本</dt><dd id="about-version"></dd></div>
+        <div><dt>GitHub</dt><dd id="about-github"></dd></div>
+      </dl>
     </div>
   </div>
 

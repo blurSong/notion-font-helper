@@ -26,7 +26,7 @@ import real_faces  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 FIREFOX = Path(os.environ["LOCALAPPDATA"]) / "Mozilla Firefox" / "firefox.exe"
 PAGE = (ROOT / "extension" / "settings" / "settings.html").as_uri()
-BACKUP = ROOT / "test-artifacts" / "user-settings-backup-20261208-v030.json"
+BACKUP = ROOT / "test-artifacts" / "user-settings-backup-20261208-v040.json"
 FONTS = ROOT / "research" / "installed_fonts.txt"
 
 SHIM = """() => {
@@ -195,7 +195,7 @@ class Session:
 
 class FxPage:
     """CDP-like adapter (eval/click_selector/type_text/key/mouse/call) over a Session, so check_settings.py runs offline."""
-    KEYS = {"ArrowDown": "", "ArrowUp": "", "Enter": "", "Escape": "", "Backspace": ""}
+    KEYS = {"ArrowDown": "\ue015", "ArrowUp": "\ue013", "Enter": "\ue007", "Escape": "\ue00c", "Backspace": "\ue003", "Tab": "\ue004", "Space": " "}
 
     def __init__(self, session):
         self.s = session
@@ -229,7 +229,10 @@ class FxPage:
         self._actions({"type": "key", "id": "k", "actions": acts})
         time.sleep(0.1)
 
-    def key(self, key, code=None, vk=None, modifiers=0):
+    def mouse_move(self, x, y):
+        self._actions({"type": "pointer", "id": "m", "parameters": {"pointerType": "mouse"}, "actions": [{"type": "pointerMove", "x": int(x), "y": int(y)}]})
+
+    def key(self, key, code=None, vk=None, modifiers=0, text=None):
         v = self.KEYS[key]
         self._actions({"type": "key", "id": "k", "actions": [{"type": "keyDown", "value": v}, {"type": "keyUp", "value": v}]})
         time.sleep(0.1)
@@ -268,9 +271,9 @@ def run_theme(theme, port, out, report):
         s.typed("#size", "5")
         record("5-badge-invalid")
         s.set_settings(base, "default")
-        s.js("document.getElementById('open-io').click();")
+        s.js("document.getElementById('open-about').click();")
         time.sleep(0.4)
-        record("6-modal")
+        record("6-about")
         s.js("document.getElementById('modal-close').click();")
         time.sleep(0.3)
         s.set_settings({**base, "enabled": False}, "default")
@@ -279,16 +282,18 @@ def run_theme(theme, port, out, report):
         s.hover('[data-slot="serif"]')
         record("8-nav-hover")
         s.leave()
-        s.set_settings({**base, "typography": {"cjkPunctuation": True, "cjkLighterWeights": True}}, "typography")
-        record("9-typography-on")
-        s.set_settings({**base, "typography": {"cjkPunctuation": False, "cjkLighterWeights": False}}, "typography")
-        record("10-typography-off")
-        s.set_settings({**base, "typography": {"cjkPunctuation": True, "cjkLighterWeights": True}}, "default")
-        record("11-default-typography-on")
-        no_cjk = json.loads(json.dumps(base))
-        no_cjk["slots"]["default"]["cjk"] = ""
-        s.set_settings(no_cjk, "typography")
-        record("12-typography-no-cjk-note")
+        s.set_settings(base, "typography")
+        record("9-settings-pane")
+        s.hover('.group-row:nth-child(1) .group-label')
+        time.sleep(0.6)
+        record("10-popover-row1")
+        s.hover('.group-row:nth-child(2) .group-label')
+        time.sleep(0.6)
+        record("11-popover-row2")
+        s.leave()
+        s.viewport(1100, 760)
+        s.shot("12-settings-large")
+        s.viewport(784, 535)
         report[theme] = states
     finally:
         s.close()

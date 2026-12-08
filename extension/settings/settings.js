@@ -1,5 +1,6 @@
 (function () {
   'use strict';
+  const GITHUB_URL = '';
   const { SLOT_IDS, NOTION_STACKS, SIZE_SPEC, DEFAULT_SETTINGS, normalizeSettings, normalizeSize, buildStacks } = NFH;
 
   const ICONS = {
@@ -10,6 +11,7 @@
     plus: '<path d="M8 3.5v9M3.5 8h9"/>',
     reset: '<path d="M3 8a5 5 0 1 0 1.6-3.7"/><path d="M3 2.5v3h3"/>',
     check: '<path d="M3.5 8.5l3 3 6-7"/>',
+    info: '<circle cx="8" cy="8" r="6"/><path d="M8 7.3v3.4M8 5.1v.2"/>',
     tune: '<path d="M2.5 4.5h6M12 4.5h1.5M2.5 11.5h1.5M7.5 11.5h6"/><circle cx="10.2" cy="4.5" r="1.7"/><circle cx="5.8" cy="11.5" r="1.7"/>',
   };
   const SLOTS = {
@@ -17,7 +19,7 @@
     serif: { title: '衬线', desc: '页面样式为「衬线」时的正文与标题' },
     mono: { title: '等宽', desc: '页面样式为「等宽」时的正文与标题' },
     code: { title: '代码', desc: '代码块与行内代码' },
-    typography: { title: '排版', desc: '以下规则对所有设置了中文字体的项生效' },
+    typography: { title: '设置', desc: '' },
   };
   const NAV_IDS = [...SLOT_IDS, 'typography'];
   const KEYS = ['latin', 'cjk'];
@@ -75,17 +77,6 @@
 
   const stackFor = (id) => built.stacks[id] || NOTION_STACKS[id];
 
-  function summary(id) {
-    if (id === 'typography') {
-      const t = settings.typography;
-      return [t.cjkPunctuation && '中文标点', t.cjkLighterWeights && '字重偏细'].filter(Boolean).join(' · ') || '均未开启';
-    }
-    const s = slotData(id);
-    const fonts = [s.latin, s.cjk].filter(Boolean).join(' · ') || 'Notion 默认';
-    if (s.size === null) return fonts;
-    return `${fonts} · ${s.size}${SIZE_SPEC[id].unit === '%' ? '%' : 'px'}`;
-  }
-
   /* sidebar */
   function buildNav() {
     const nav = $('nav');
@@ -96,10 +87,11 @@
       b.className = 'nav-item';
       b.dataset.slot = id;
       b.setAttribute('role', 'tab');
-      b.innerHTML = '<span class="tile"></span><span class="nav-text"><span class="nav-label"></span><span class="nav-sum"></span></span>';
+      b.innerHTML = '<span class="tile"></span><span class="nav-label"></span>';
       b.querySelector('.nav-label').textContent = SLOTS[id].title;
-      b.addEventListener('click', () => select(id));
+      b.addEventListener('click', () => { if (settings.enabled) select(id); });
       b.addEventListener('keydown', (e) => {
+        if (!settings.enabled) { e.preventDefault(); return; }
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
         e.preventDefault();
         const d = e.key === 'ArrowDown' ? 1 : -1;
@@ -122,14 +114,27 @@
         tile.textContent = id === 'code' ? '{ }' : 'Ag';
         tile.style.fontFamily = stackFor(id);
       }
-      b.querySelector('.nav-sum').textContent = summary(id);
       b.setAttribute('aria-selected', String(id === current));
+      b.setAttribute('aria-disabled', String(!settings.enabled));
       b.tabIndex = id === current ? 0 : -1;
     }
     $('enabled').setAttribute('aria-checked', String(settings.enabled));
-    $('subtitle').textContent = `${settings.enabled ? '' : '已停用 · '}v${chrome.runtime.getManifest().version}`;
     document.querySelector('.sidebar').classList.toggle('off', !settings.enabled);
     $('pane').classList.toggle('off', !settings.enabled);
+  }
+
+  // Everything below the master row is read-only while the switch is off.
+  function applyEnabled() {
+    const on = settings.enabled;
+    for (const el of $('pane').querySelectorAll('input, button')) {
+      if (on) el.disabled = el.id === 'reset' && isSlotDefault();
+      else el.disabled = true;
+    }
+  }
+
+  function isSlotDefault() {
+    const s = settings.slots[current];
+    return !s || (!s.latin && !s.cjk && s.size === null);
   }
 
   function select(id) {
@@ -193,13 +198,6 @@
   function renderTypo() {
     const t = settings.typography;
     for (const [id, key] of [['typo-punct', 'cjkPunctuation'], ['typo-light', 'cjkLighterWeights']]) $(id).setAttribute('aria-checked', String(t[key]));
-    const card = $('typo-preview');
-    const hasCjk = !!settings.slots.default.cjk;
-    $('typo-lines').hidden = !hasCjk;
-    $('typo-note').hidden = hasCjk;
-    card.style.fontFamily = stackFor('default');
-    card.style.fontSize = `${effectiveSize('default')}px`;
-    card.querySelector('.tv-title').style.fontSize = `${round2(effectiveSize('default') * 1.5)}px`;
   }
 
   function renderPane() {
@@ -208,15 +206,16 @@
     const typo = current === 'typography';
     $('slot-view').hidden = typo;
     $('typo-view').hidden = !typo;
+    $('slot-desc').hidden = !SLOTS[current].desc;
     if (typo) {
       renderTypo();
+      applyEnabled();
       return;
     }
     for (const k of KEYS) renderCombo(k);
     renderSize();
     renderPreview();
-    const s = slotData();
-    $('reset').disabled = !s.latin && !s.cjk && s.size === null;
+    applyEnabled();
   }
 
   function renderAll() {
@@ -320,8 +319,7 @@
   }
 
   function renderPaneFoot() {
-    const s = slotData();
-    $('reset').disabled = !s.latin && !s.cjk && s.size === null;
+    applyEnabled();
   }
 
   /* size stepper */
@@ -427,24 +425,22 @@
     }
   }
 
-  /* import / export */
-  const ioText = () => JSON.stringify(normalizeSettings(settings), null, 2);
+  /* about */
   let modalOpener = null;
-
-  function setIoMsg(text, isErr) {
-    const m = $('io-msg');
-    m.textContent = text;
-    m.classList.toggle('err', !!isErr);
-  }
 
   function openModal() {
     modalOpener = document.activeElement;
-    $('io').value = ioText();
-    setIoMsg('');
+    $('about-version').textContent = `v${chrome.runtime.getManifest().version}`;
+    const gh = $('about-github');
+    gh.replaceChildren();
+    if (GITHUB_URL) {
+      gh.append(Object.assign(document.createElement('a'), { href: GITHUB_URL, textContent: GITHUB_URL, target: '_blank', rel: 'noreferrer' }));
+    } else {
+      gh.textContent = '—';
+      gh.classList.add('muted');
+    }
     $('modal').hidden = false;
-    $('io').focus();
-    $('io').scrollTop = 0;
-    $('io').setSelectionRange(0, 0);
+    $('modal-close').focus();
   }
 
   function closeModal() {
@@ -453,42 +449,55 @@
   }
 
   function setupModal() {
-    $('open-io').addEventListener('click', openModal);
+    $('open-about').addEventListener('click', openModal);
     $('modal-close').addEventListener('click', closeModal);
     $('modal').addEventListener('mousedown', (e) => { if (e.target === $('modal')) closeModal(); });
+  }
+
+  /* popover tooltips on the 设置 rows */
+  let tipTimer = 0;
+  let tipAnchor = null;
+
+  function hideTip() {
+    clearTimeout(tipTimer);
+    tipAnchor = null;
+    $('tooltip').classList.remove('show');
+  }
+
+  function showTip(anchor) {
+    const tip = $('tooltip');
+    tip.textContent = anchor.dataset.tip;
+    tipAnchor = anchor;
+    tip.style.left = '0px';
+    tip.style.top = '0px';
+    const a = anchor.getBoundingClientRect();
+    const t = tip.getBoundingClientRect();
+    const left = Math.min(Math.max(8, a.left), window.innerWidth - t.width - 8);
+    let top = a.bottom + 6;
+    if (top + t.height > window.innerHeight - 8) top = Math.max(8, a.top - t.height - 6);
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+    tip.classList.add('show');
+  }
+
+  function setupTips() {
+    for (const row of document.querySelectorAll('.group-row')) {
+      const label = row.querySelector('.group-label');
+      const sw = row.querySelector('.switch');
+      label.addEventListener('mouseenter', () => {
+        clearTimeout(tipTimer);
+        tipTimer = setTimeout(() => showTip(label), 250);
+      });
+      label.addEventListener('mouseleave', hideTip);
+      sw.addEventListener('focus', () => { if (sw.matches(':focus-visible')) showTip(label); });
+      sw.addEventListener('blur', hideTip);
+    }
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !$('modal').hidden) { e.preventDefault(); closeModal(); }
+      if (e.key !== 'Escape') return;
+      if (tipAnchor) hideTip();
+      if (!$('modal').hidden) { e.preventDefault(); closeModal(); }
     });
-    $('copy').addEventListener('click', async () => {
-      const io = $('io');
-      try {
-        await navigator.clipboard.writeText(io.value);
-        setIoMsg('');
-        toast('已复制');
-      } catch (e) {
-        io.focus();
-        io.select();
-        setIoMsg('请按 Ctrl+C 复制');
-      }
-    });
-    $('import').addEventListener('click', () => {
-      let parsed;
-      try {
-        parsed = JSON.parse($('io').value);
-      } catch (e) {
-        setIoMsg('JSON 格式无效', true);
-        return;
-      }
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        setIoMsg('JSON 格式无效', true);
-        return;
-      }
-      settings = normalizeSettings(parsed);
-      closeModal();
-      renderAll();
-      persist();
-      toast('已导入');
-    });
+    window.addEventListener('blur', hideTip);
   }
 
   async function init() {
@@ -497,8 +506,10 @@
     document.querySelectorAll('.combo').forEach(setupCombo);
     setupSize();
     setupModal();
+    setupTips();
     $('enabled').addEventListener('click', () => {
       settings.enabled = !settings.enabled;
+      hideTip();
       renderAll();
       persist();
     });

@@ -67,3 +67,7 @@ Live findings (v0.2.0): Notion's menu label is 小字号 (操作 > 外观和布�
 ## Typography rules (v0.4.0, schemaVersion 3)
 
 `settings.typography = {cjkPunctuation, cjkLighterWeights}` (default on). `fonts.js` `buildStacks(settings, faces)` generates `@font-face` rules over `local()` names from `fontCatalog.faces` (catalog v2: `{family: [[fullName, postscriptName, style]]}`): `"NFH Punct <slot>"` (unicode-range limited to the seven ambiguous-width punctuation marks, only when latin and cjk are both set) and `"NFH CJK <slot>"` (weight ranges that map a missing CJK weight to the next lighter face, bold requests never below 500). Stack: `[Punct], latin, [CJK], cjk, Notion fallback`. Without faces the output equals v0.3.2. The settings window injects the same CSS (`#nfh-face`) for real previews. `verify.py --probe` checks the result with `CSS.getPlatformFontsForNode` on probe elements appended outside React; `tools/dev/real_faces.py` builds realistic faces from installed font files (fontTools) for the Firefox harness.
+
+## Settings window v0.5.0
+
+UI-only revision: header row `#enabled` is the master switch (whole row, `role=switch`); while OFF every pane control is `disabled`, nav items are `aria-disabled`, only 刷新字体列表 / 关于 work, so `check_settings.py` runs with the switch ON. Nav items have no summaries. The `typography` nav id is shown as 「设置」 (section 混合排版, custom tooltips via `data-tip`, `#tooltip`). Import/export was removed; 关于 modal reads `GITHUB_URL` (empty -> "—") at the top of `settings.js`. `fonts.js`/`content.js` and the storage schema are unchanged.

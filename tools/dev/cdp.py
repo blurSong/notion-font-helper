@@ -115,13 +115,19 @@ class CDP:
             raise RuntimeError(f"selector not found: {selector}")
         self.mouse(*pt)
 
-    def key(self, key, code=None, vk=None, modifiers=0):
+    def mouse_move(self, x, y):
+        self.call("Input.dispatchMouseEvent", type="mouseMoved", x=x, y=y)
+
+    def key(self, key, code=None, vk=None, modifiers=0, text=None):
         base = dict(key=key, modifiers=modifiers)
         if code:
             base["code"] = code
         if vk:
             base["windowsVirtualKeyCode"] = vk
-        self.call("Input.dispatchKeyEvent", type="rawKeyDown", **base)
+        if text is not None:
+            self.call("Input.dispatchKeyEvent", type="keyDown", text=text, **base)
+        else:
+            self.call("Input.dispatchKeyEvent", type="rawKeyDown", **base)
         self.call("Input.dispatchKeyEvent", type="keyUp", **base)
 
     def type_text(self, text):
