@@ -191,8 +191,7 @@
       stepper.classList.remove('invalid');
       stepper.removeAttribute('title');
     }
-    $('size-unit').textContent = spec.unit;
-    $('small-note').textContent = current === 'code' ? '' : `小字号 ${round2((effectiveSize() * spec.notionSmall) / spec.notion)}px`;
+    $('size-label').textContent = `字号 (${spec.unit})`;
   }
 
   function renderTypo() {
@@ -366,7 +365,6 @@
       input.classList.toggle('is-default', slotData().size === null);
       renderNav();
       renderPreview();
-      $('small-note').textContent = current === 'code' ? '' : `小字号 ${round2((effectiveSize() * spec.notionSmall) / spec.notion)}px`;
       renderPaneFoot();
       persist();
     });

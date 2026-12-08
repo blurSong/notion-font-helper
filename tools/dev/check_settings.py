@@ -59,8 +59,8 @@ def set_input(c, selector, text):
 
 def size_ui(c):
     return c.eval("(() => [document.getElementById('size').value, document.getElementById('size').classList.contains('is-default'),"
-                  " document.getElementById('small-note').textContent, document.getElementById('stepper').classList.contains('invalid'),"
-                  " document.getElementById('stepper').title, document.getElementById('size-unit').textContent])()")
+                  " document.getElementById('size-label').textContent, document.getElementById('stepper').classList.contains('invalid'),"
+                  " document.getElementById('stepper').title, document.querySelectorAll('#size-unit, #small-note, .unit, .small-note').length])()")
 
 
 def run_checks(c):
@@ -149,11 +149,11 @@ def run_checks(c):
     sleep(0.6)
     select_slot(c, "default")
     v, gray, small, invalid, title, unit = size_ui(c)
-    check("size shows Notion default 16 in gray", v == "16" and gray and unit == "px" and small == "小字号 14px", [v, gray, small])
+    check("size shows Notion default 16 in gray, label 字号 (px), no unit span or small-text note", v == "16" and gray and small == "字号 (px)" and unit == 0, [v, gray, small, unit])
     c.click_selector("#size-inc")
     sleep(0.6)
     v, gray, small, *_ = size_ui(c)
-    check("+ from gray steps from 16 to 17", v == "17" and not gray and slot_state(c, "default")["size"] == 17 and small == "小字号 14.88px", [v, gray, small])
+    check("+ from gray steps from 16 to 17", v == "17" and not gray and slot_state(c, "default")["size"] == 17, [v, gray, small])
     c.click_selector("#size-dec")
     sleep(0.6)
     v, gray, *_ = size_ui(c)
@@ -165,7 +165,7 @@ def run_checks(c):
     c.eval("document.getElementById('size').blur()")
     sleep(0.6)
     v, gray, small, *_ = size_ui(c)
-    check("18.3 -> 18.5 saved and shown after blur", v == "18.5" and slot_state(c, "default")["size"] == 18.5 and small == "小字号 16.19px", [v, small])
+    check("18.3 -> 18.5 saved and shown after blur", v == "18.5" and slot_state(c, "default")["size"] == 18.5, [v, small])
     c.click_selector("#size")
     c.key("ArrowUp", "ArrowUp", 38)
     sleep(0.6)
@@ -187,7 +187,10 @@ def run_checks(c):
     c.eval("document.getElementById('size').blur()")
     select_slot(c, "code")
     v, gray, small, invalid, title, unit = size_ui(c)
-    check("code size shows 85 gray, unit %, no small-text note", v == "85" and gray and unit == "%" and small == "", [v, unit, small])
+    check("code size shows 85 gray, label 字号 (%)", v == "85" and gray and small == "字号 (%)" and unit == 0, [v, small, unit])
+    select_slot(c, "serif")
+    check("serif label 字号 (px)", size_ui(c)[2] == "字号 (px)")
+    select_slot(c, "code")
     c.click_selector("#size-inc")
     sleep(0.6)
     check("code + steps by 5", size_ui(c)[0] == "90" and slot_state(c, "code")["size"] == 90)

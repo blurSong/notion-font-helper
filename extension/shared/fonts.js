@@ -49,6 +49,8 @@
     mono: { unit: 'px', notion: 15, notionSmall: 14, min: 10, max: 40, step: 0.5 },
     code: { unit: '%', notion: 85, min: 50, max: 150, step: 1 },
   };
+  // Small-text pages use a fixed ratio of the chosen size (integer px), not Notion's per-style ratios.
+  const SMALL_RATIO = 0.875;
   const SIZE_CONTAINERS = {
     default: DEFAULT_PAGE,
     serif: `${PAGE}[style*="Lyon-Text"]`,
@@ -217,7 +219,7 @@
     if (size === null || size === spec.notion) return [];
     if (slotId === 'code') return [`${SELECTORS.code.join(',\n')} {\n  font-size: ${fmt(size)}% !important;\n}`];
     const c = SIZE_CONTAINERS[slotId];
-    const small = (size * spec.notionSmall) / spec.notion;
+    const small = Math.round(size * SMALL_RATIO);
     return [
       `${c}[style*="font-size: ${spec.notion}px"] {\n  font-size: ${fmt(size)}px !important;\n}`,
       `${c}[style*="font-size: ${spec.notionSmall}px"] {\n  font-size: ${fmt(small)}px !important;\n}`,
@@ -238,5 +240,5 @@
     return rules.join('\n');
   }
 
-  return { NOTION_STACKS, SLOT_IDS, SELECTORS, SIZE_SPEC, SIZE_CONTAINERS, DEFAULT_SETTINGS, DEFAULT_TYPOGRAPHY, PUNCT_RANGE, normalizeSize, normalizeSettings, quoteFamily, buildStack, buildStacks, parseStyle, weightRanges, buildCss };
+  return { NOTION_STACKS, SLOT_IDS, SELECTORS, SIZE_SPEC, SMALL_RATIO, SIZE_CONTAINERS, DEFAULT_SETTINGS, DEFAULT_TYPOGRAPHY, PUNCT_RANGE, normalizeSize, normalizeSettings, quoteFamily, buildStack, buildStacks, parseStyle, weightRanges, buildCss };
 });

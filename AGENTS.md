@@ -71,3 +71,7 @@ Live findings (v0.2.0): Notion's menu label is 小字号 (操作 > 外观和布�
 ## Settings window v0.5.0
 
 UI-only revision: header row `#enabled` is the master switch (whole row, `role=switch`); while OFF every pane control is `disabled`, nav items are `aria-disabled`, only 刷新字体列表 / 关于 work, so `check_settings.py` runs with the switch ON. Nav items have no summaries. The `typography` nav id is shown as 「设置」 (section 混合排版, custom tooltips via `data-tip`, `#tooltip`). Import/export was removed; 关于 modal reads `GITHUB_URL` (empty -> "—") at the top of `settings.js`. `fonts.js`/`content.js` and the storage schema are unchanged.
+
+## Small-text size (v0.6.0)
+
+Small-text pages no longer use Notion's per-style ratios: with a size U set, the container rule for `[style*="font-size: <notionSmall>px"]` outputs `Math.round(U * SMALL_RATIO)` (0.875, integer px). `SIZE_SPEC.notionSmall` is still needed as the selector value. The settings size row is just the label 「字号 (px)」/「字号 (%)」 plus the stepper (no unit span, no note). `verify.py` expects `round(U*0.875)` as the container target on small-text pages.

@@ -111,14 +111,14 @@ const sized = (o) => ({ enabled: true, slots: o });
 test('size CSS: exact output for worked examples', () => {
   const d = F.SELECTORS.default[0];
   assert.equal(F.buildCss(sized({ default: { size: 18 } })),
-    `${d}[style*="font-size: 16px"] {\n  font-size: 18px !important;\n}\n${d}[style*="font-size: 14px"] {\n  font-size: 15.75px !important;\n}\n${d} .notion-table-cell-text {\n  font-size: calc(1em - 2px) !important;\n}`);
+    `${d}[style*="font-size: 16px"] {\n  font-size: 18px !important;\n}\n${d}[style*="font-size: 14px"] {\n  font-size: 16px !important;\n}\n${d} .notion-table-cell-text {\n  font-size: calc(1em - 2px) !important;\n}`);
   assert.equal(F.buildCss(sized({ serif: { size: 20 } })),
     '.notion-page-content[style*="Lyon-Text"][style*="font-size: 17px"] {\n  font-size: 20px !important;\n}\n' +
-    '.notion-page-content[style*="Lyon-Text"][style*="font-size: 15px"] {\n  font-size: 17.65px !important;\n}\n' +
+    '.notion-page-content[style*="Lyon-Text"][style*="font-size: 15px"] {\n  font-size: 18px !important;\n}\n' +
     '.notion-page-content[style*="Lyon-Text"] .notion-table-cell-text {\n  font-size: calc(1em - 2px) !important;\n}');
   assert.equal(F.buildCss(sized({ mono: { size: 18 } })),
     '.notion-page-content[style*="iawriter-mono"][style*="font-size: 15px"] {\n  font-size: 18px !important;\n}\n' +
-    '.notion-page-content[style*="iawriter-mono"][style*="font-size: 14px"] {\n  font-size: 16.8px !important;\n}\n' +
+    '.notion-page-content[style*="iawriter-mono"][style*="font-size: 14px"] {\n  font-size: 16px !important;\n}\n' +
     '.notion-page-content[style*="iawriter-mono"] .notion-table-cell-text {\n  font-size: calc(1em - 2px) !important;\n}');
   assert.equal(F.buildCss(sized({ code: { size: 100 } })),
     '.notion-page-content [style*="SFMono-Regular"] {\n  font-size: 100% !important;\n}');
@@ -247,6 +247,24 @@ test('typography normalization (v1/v2/v3)', () => {
   assert.deepEqual(n({ typography: 5 }).typography, { cjkPunctuation: false, cjkLighterWeights: true });
   assert.deepEqual(n({ typography: { cjkLighterWeights: false, extra: 1 } }).typography, { cjkPunctuation: false, cjkLighterWeights: false });
   assert.equal(n({ schemaVersion: 3 }).schemaVersion, 3);
+});
+
+
+test('small-text size is round(size * 0.875), an integer', () => {
+  assert.equal(F.SMALL_RATIO, 0.875);
+  const small = (slot, size, notionSmall) => {
+    const css = F.buildCss(sized({ [slot]: { size } }));
+    const rule = css.split('}').find((r) => r.includes(`[style*="font-size: ${notionSmall}px"] {`));
+    const m = rule && rule.match(/font-size: ([\d.]+)px !important/);
+    return m && Number(m[1]);
+  };
+  assert.equal(small('serif', 16, 15), 14);
+  assert.equal(small('mono', 16, 14), 14);
+  assert.equal(small('default', 17, 14), 15);
+  assert.equal(small('default', 18.5, 14), 16);
+  assert.equal(small('default', 18, 14), 16);
+  for (const sz of [10, 12.5, 17, 18.5, 23, 40]) assert.ok(Number.isInteger(small('default', sz, 14)), String(sz));
+  assert.ok(!F.buildCss(sized({ default: { size: null } })).includes('font-size'));
 });
 
 test('manifest is sane', () => {

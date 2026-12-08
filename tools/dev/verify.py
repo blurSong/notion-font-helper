@@ -281,11 +281,12 @@ def classify_sizes(bases):
     return out
 
 
-def compare_size(style, label, base, after, classes, container_base):
-    """Container-relative elements scale by U/N (code elements additionally by 100/85); everything else is unchanged."""
+def compare_size(style, label, base, after, classes, container_base, small=False):
+    """Container-relative elements scale by target/container_base (code elements additionally by 100/85); everything else is unchanged.
+    target = U, or round(U * 0.875) on small-text pages."""
     a = {e["key"]: e for e in after}
     u = SIZE_SCENARIO["slots"][style]["size"]
-    n = NOTION_PX[style]
+    target = round(u * 0.875) if small else u
     fails, ok, ambiguous = [], 0, []
     for e in base:
         got = a.get(e["key"])
@@ -297,11 +298,11 @@ def compare_size(style, label, base, after, classes, container_base):
             continue
         want = e["size"]
         if cls == "rel":
-            want = e["size"] * u / n
+            want = e["size"] * target / container_base
             if CODE_SIG in e["family"].split(",")[0]:
                 want *= 100 / 85
         elif cls == "offset":
-            want = e["size"] + u * container_base / n - container_base
+            want = e["size"] + target - container_base
         if abs(got["size"] - want) <= SIZE_TOL:
             ok += 1
         else:
@@ -358,7 +359,7 @@ def size_pass(c, order, title, out):
             set_storage(c, SIZE_SCENARIO)
             sleep(0.3)
             after = census(c)
-            results.append(compare_size(style, label, base, after, classes, container_base))
+            results.append(compare_size(style, label, base, after, classes, container_base, small))
             dump[f"{label}:{style}"] = {"base": base, "after": after}
         set_small_text(c, False, title)
     set_storage(c, None)
