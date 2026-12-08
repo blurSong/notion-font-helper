@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" width="96" alt="Notion Font Helper"></p>
+
 # 设置 Notion 字体（Notion Font Helper）
 
 为 Notion 桌面版自定义字体的 Chrome 扩展（MV3）。它通过 Notion 内置的隐藏扩展功能加载，不修改 Notion 程序本身。
@@ -97,4 +99,8 @@ py -3 tools\nfh.py uninstall
 
 - 依赖 Notion 内部的隐藏功能和页面结构，Notion 更新后可能失效。
 - 导出的文件（PDF、HTML 等）不受影响。
-- 暂不支持字号、行高、字重设置。
+- 暂不支持行高设置。
+
+## 致谢
+
+标志中的字形：Source Han Serif / Source Han Sans（SIL OFL 1.1）。
