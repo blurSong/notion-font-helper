@@ -77,6 +77,10 @@ function NOTION_STACK_STRIP() {
   return new RegExp(Object.values(F.NOTION_STACKS).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
 }
 
+test('default slot excludes comic pages', () => {
+  for (const s of F.SELECTORS.default) assert.ok(s.includes(':not([style*="Comic Sans MS"])'), s);
+});
+
 test('manifest is sane', () => {
   const m = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'));
   assert.equal(m.manifest_version, 3);

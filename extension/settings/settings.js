@@ -64,7 +64,7 @@
 
   function renderCatalog() {
     const st = $('catalog-status');
-    if (catalog && catalog.families && catalog.families.length) {
+    if (families.length) {
       st.textContent = `已检测到 ${families.length} 个字体族，更新于 ${new Date(catalog.updatedAt).toLocaleString('zh-CN')}。`;
     } else {
       st.textContent = '尚未检测到本机字体列表。在 Notion 页面中点击一下即可完成检测。';

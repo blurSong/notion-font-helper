@@ -36,16 +36,21 @@
   let retryArmed = false;
 
   async function refreshCatalog() {
-    if (refreshing || typeof window.queryLocalFonts !== 'function') return;
+    if (refreshing) return;
     refreshing = true;
+    const fail = async (error) => {
+      const { fontCatalog } = await chrome.storage.local.get('fontCatalog');
+      await chrome.storage.local.set({
+        fontCatalog: { updatedAt: 0, families: [], ...fontCatalog, error, errorAt: Date.now() },
+      });
+    };
     try {
+      if (typeof window.queryLocalFonts !== 'function') return await fail('queryLocalFonts 不可用');
       const fonts = await window.queryLocalFonts();
       const families = [...new Set(fonts.map((f) => f.family))].sort((a, b) => a.localeCompare(b));
       await chrome.storage.local.set({ fontCatalog: { updatedAt: Date.now(), families } });
     } catch (e) {
-      await chrome.storage.local.set({
-        fontCatalog: { updatedAt: 0, families: [], error: String((e && e.message) || e) },
-      });
+      await fail(String((e && e.message) || e));
       if (!retryArmed) {
         retryArmed = true;
         const retry = () => {

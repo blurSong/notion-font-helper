@@ -26,11 +26,13 @@
     `${PAGE} [style*="${sig}"]`,
     `.notion-page-block[style*="${sig}"]`,
   ];
+  // The comic stack also contains "Segoe UI Variable", so comic pages are excluded explicitly.
+  const DEFAULT_PAGE = `${PAGE}:not([style*="Lyon-Text"]):not([style*="iawriter-mono"]):not([style*="Comic Sans MS"])`;
   const SELECTORS = {
     default: [
-      `${PAGE}:not([style*="Lyon-Text"]):not([style*="iawriter-mono"])`,
-      `${PAGE}:not([style*="Lyon-Text"]):not([style*="iawriter-mono"]) :is(h1,h2,h3,h4,h5,h6)[style*="Segoe UI Variable"]`,
-      '.notion-page-block[style*="Segoe UI Variable"]:has(> h1)',
+      DEFAULT_PAGE,
+      `${DEFAULT_PAGE} :is(h1,h2,h3,h4,h5,h6)[style*="Segoe UI Variable"]`,
+      '.notion-page-block[style*="Segoe UI Variable"]:not([style*="Comic Sans MS"]):has(> h1)',
     ],
     serif: bySignature('Lyon-Text'),
     mono: bySignature('iawriter-mono'),
