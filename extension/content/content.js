@@ -3,11 +3,14 @@
   const { buildCss } = NFH;
   const STYLE_ID = 'notion-font-helper';
   const CATALOG_MAX_AGE = 60 * 60 * 1000;
+  const CATALOG_VERSION = 2;
   const root = document.documentElement;
   root.dataset.notionFontHelper = chrome.runtime.getManifest().version;
 
   let css = '';
   let styleEl = null;
+  let rawSettings;
+  let faces;
 
   function render() {
     if (!css) {
@@ -27,8 +30,8 @@
     if (css && styleEl && styleEl.parentNode !== root) root.appendChild(styleEl);
   }).observe(root, { childList: true });
 
-  function applySettings(raw) {
-    css = buildCss(raw);
+  function applyAll() {
+    css = buildCss(rawSettings, faces);
     render();
   }
 
@@ -48,7 +51,9 @@
       if (typeof window.queryLocalFonts !== 'function') return await fail('queryLocalFonts 不可用');
       const fonts = await window.queryLocalFonts();
       const families = [...new Set(fonts.map((f) => f.family))].sort((a, b) => a.localeCompare(b));
-      await chrome.storage.local.set({ fontCatalog: { updatedAt: Date.now(), families } });
+      const catalogFaces = {};
+      for (const f of fonts) (catalogFaces[f.family] = catalogFaces[f.family] || []).push([f.fullName, f.postscriptName, f.style]);
+      await chrome.storage.local.set({ fontCatalog: { version: CATALOG_VERSION, updatedAt: Date.now(), families, faces: catalogFaces } });
     } catch (e) {
       await fail(String((e && e.message) || e));
       if (!retryArmed) {
@@ -70,15 +75,21 @@
   async function maybeRefreshCatalog() {
     const { fontCatalog, catalogRequestAt } = await chrome.storage.local.get(['fontCatalog', 'catalogRequestAt']);
     const at = (fontCatalog && fontCatalog.updatedAt) || 0;
-    const stale = !fontCatalog || !at || Date.now() - at > CATALOG_MAX_AGE || at < (catalogRequestAt || 0);
+    const stale = !fontCatalog || fontCatalog.version !== CATALOG_VERSION || !at || Date.now() - at > CATALOG_MAX_AGE || at < (catalogRequestAt || 0);
     if (stale) refreshCatalog();
   }
 
-  chrome.storage.local.get('settings').then((r) => applySettings(r.settings));
+  chrome.storage.local.get(['settings', 'fontCatalog']).then((r) => {
+    rawSettings = r.settings;
+    faces = r.fontCatalog && r.fontCatalog.faces;
+    applyAll();
+  });
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (changes.settings) applySettings(changes.settings.newValue);
+    if (changes.settings) rawSettings = changes.settings.newValue;
+    if (changes.fontCatalog) faces = changes.fontCatalog.newValue && changes.fontCatalog.newValue.faces;
+    if (changes.settings || changes.fontCatalog) applyAll();
     if (changes.catalogRequestAt) refreshCatalog();
   });
 

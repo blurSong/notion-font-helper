@@ -29,6 +29,7 @@
         <p id="slot-desc" class="desc"></p>
       </header>
 
+      <div id="slot-view">
       <section id="preview" class="preview" aria-label="预览">
         <div id="preview-page" class="pv-page">
           <div class="pv-title">春水碧于天，画船听雨眠</div>
@@ -76,6 +77,28 @@ console.log(verse.length); <span class="tok-c">// <span class="tok-n">11</span><
       <footer class="pane-foot">
         <button type="button" id="reset" class="ghost" title="清除这一项的字体和字号"><i data-icon="reset"></i><span class="label">重置此项</span></button>
       </footer>
+      </div>
+
+      <div id="typo-view" hidden>
+        <section id="typo-preview" class="preview" aria-label="预览">
+          <div id="typo-lines">
+            <div class="tv-title">画船听雨眠 Heading</div>
+            <div class="tv-line">“春水碧于天，画船听雨眠。”——韦庄·《菩萨蛮》</div>
+            <div class="tv-line">人人尽说‘江南好’……</div>
+          </div>
+          <div id="typo-note" class="typo-note" hidden>在「默认」中设置中文字体后可预览效果</div>
+        </section>
+        <section class="toggles">
+          <div class="toggle-row">
+            <div class="toggle-text"><div class="toggle-label">中文标点使用中文字体</div><div class="toggle-desc">“ ” ‘ ’ — … · 改用中文字体显示，与 Vim 的 ambiwidth=double 相同</div></div>
+            <button type="button" id="typo-punct" class="switch" role="switch" aria-checked="true" aria-label="中文标点使用中文字体"><span class="knob"></span></button>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-text"><div class="toggle-label">中文字重偏细</div><div class="toggle-desc">中文缺少某个字重时用细一档的字重，粗体仍比正文粗</div></div>
+            <button type="button" id="typo-light" class="switch" role="switch" aria-checked="true" aria-label="中文字重偏细"><span class="knob"></span></button>
+          </div>
+        </section>
+      </div>
     </div>
   </main>
 
@@ -97,6 +120,7 @@ console.log(verse.length); <span class="tok-c">// <span class="tok-n">11</span><
     </div>
   </div>
 
+  <style id="nfh-face"></style>
   <script src="../shared/fonts.js"></script>
   <script src="settings.js"></script>
 </body>

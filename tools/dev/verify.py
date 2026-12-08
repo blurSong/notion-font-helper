@@ -381,11 +381,138 @@ def latency(c, title):
     return out
 
 
+# ---- typography probe (CSS.getPlatformFontsForNode) ----
+PUNCT_CHARS = "\u201c\u201d\u2018\u2019\u2014\u2026\u00b7"
+WEIGHT_WORDS = [("extralight", 200), ("ultralight", 200), ("extrabold", 800), ("ultrabold", 800), ("semibold", 600), ("demibold", 600),
+                ("thin", 100), ("hairline", 100), ("light", 300), ("medium", 500), ("bold", 700), ("black", 900), ("heavy", 900)]
+PROBE_VARIANTS = {  # slot -> (container inline style, extra classes)
+    "default": "font-size:16px;line-height:1.5",
+    "serif": "font-size:17px;line-height:1.6;font-family:Lyon-Text, Georgia, serif",
+    "mono": "font-size:15px;line-height:1.6;font-family:iawriter-mono, Nitti, monospace",
+}
+
+
+def parse_style(style):
+    t = "".join(ch for ch in (style or "").lower() if ch.isalnum())
+    weight = next((w for word, w in WEIGHT_WORDS if word in t), 400)
+    normal = not any(x in t for x in ("condensed", "narrow", "compressed", "expanded", "extended", "wide"))
+    return weight, ("italic" in t or "oblique" in t), normal
+
+
+def face_groups(rows):
+    """{italic: {weight: [fullName, postscript]}} over normal-width faces, first per weight."""
+    groups = {False: {}, True: {}}
+    for full, ps, style in rows:
+        w, it, normal = parse_style(style)
+        if normal:
+            groups[it].setdefault(w, (full, ps))
+    return groups
+
+
+def expected_cjk_face(rows, weight, lighter):
+    """Postscript name the browser should pick for a non-italic request, or None when it falls back to synthetic bold."""
+    g = face_groups(rows)[False]
+    ws = sorted(g)
+    if not ws:
+        return None
+    if lighter:
+        for i, w in enumerate(ws):
+            lo = 1 if i == 0 else w
+            hi = 1000 if i == len(ws) - 1 else ws[i + 1] - 1
+            if w < 500 and hi >= 600:
+                hi = 599
+            if lo <= weight <= hi:
+                return g[w][1]
+    cands = ws
+    if weight in g:
+        return g[weight][1]
+    if weight < 400:
+        order = [w for w in reversed(cands) if w < weight] + [w for w in cands if w > weight]
+    elif weight > 500:
+        order = [w for w in cands if w > weight] + [w for w in reversed(cands) if w < weight]
+    else:
+        order = [w for w in cands if weight < w <= 500] + [w for w in reversed(cands) if w < weight] + [w for w in cands if w > 500]
+    return g[order[0]][1] if order else None
+
+
+def probe_settings(user, punct, lighter):
+    s = json.loads(json.dumps(user))
+    s["typography"] = {"cjkPunctuation": punct, "cjkLighterWeights": lighter}
+    s["schemaVersion"] = 3
+    s["enabled"] = True
+    return s
+
+
+PROBE_JS = """(variants => { document.getElementById('nfh-probe')?.remove(); const root = document.createElement('div'); root.id = 'nfh-probe';
+  root.style.cssText = 'position:fixed;left:0;top:0;opacity:0;pointer-events:none;z-index:-1';
+  for (const [slot, style] of Object.entries(variants)) { const d = document.createElement('div'); d.className = 'notion-page-content'; d.style.cssText = style; d.dataset.slot = slot;
+    const spans = [['latin', 'Hello World', 400, false], ['punct', %s, 400, false], ['cjk400', '春水碧于天', 400, false], ['cjk500', '春水碧于天', 500, false], ['cjk600', '春水碧于天', 600, false],
+                   ['cjk700', '春水碧于天', 700, false], ['cjk900', '春水碧于天', 900, false], ['cjkitalic', '春水碧于天', 400, true]];
+    for (const [k, t, w, it] of spans) { const sp = document.createElement('span'); sp.dataset.k = k; sp.textContent = t; sp.style.fontWeight = w; if (it) sp.style.fontStyle = 'italic'; d.append(sp, document.createElement('br')); }
+    root.append(d); }
+  document.body.append(root); })(%s)"""
+
+
+def font_probe(c, user, faces):
+    """Probe containers live OUTSIDE Notion's React tree; returns a list of {check, ok, detail}."""
+    out = []
+    c.call("DOM.enable")
+    c.call("CSS.enable")
+    c.eval(PROBE_JS % (json.dumps(PUNCT_CHARS), json.dumps(PROBE_VARIANTS)))
+    try:
+        for punct in (True, False):
+            for lighter in (True, False):
+                set_storage(c, probe_settings(user, punct, lighter))
+                sleep(1.0)
+                root = c.call("DOM.getDocument", depth=0)["root"]["nodeId"]
+
+                def fonts(slot, k):
+                    nid = c.call("DOM.querySelector", nodeId=root, selector=f'#nfh-probe [data-slot="{slot}"] [data-k="{k}"]')["nodeId"]
+                    return c.call("CSS.getPlatformFontsForNode", nodeId=nid)["fonts"]
+
+                for slot in PROBE_VARIANTS:
+                    cfg = user["slots"][slot]
+                    cjk_rows = next((r for f, r in faces.items() if f.lower() == cfg["cjk"].lower()), None)
+                    lat_rows = next((r for f, r in faces.items() if f.lower() == cfg["latin"].lower()), None)
+                    if not cjk_rows:
+                        continue
+                    cjk_ps = {r[1] for r in cjk_rows}
+                    lat_ps = {r[1] for r in lat_rows} if lat_rows else set()
+                    tag = f"[{slot} punct={'on' if punct else 'off'} lighter={'on' if lighter else 'off'}]"
+
+                    def add(name, ok, detail):
+                        out.append({"check": f"{tag} {name}", "ok": bool(ok), "detail": detail})
+
+                    if lat_rows:
+                        f = fonts(slot, "latin")
+                        add("Latin letters -> latin font", f and all(x["postScriptName"] in lat_ps for x in f), [x["postScriptName"] for x in f])
+                        f = fonts(slot, "punct")
+                        got = {x["postScriptName"] for x in f}
+                        if punct:
+                            add("ambiguous punctuation -> CJK font", f and got <= cjk_ps, sorted(got))
+                        else:
+                            add("ambiguous punctuation -> latin font", f and got <= lat_ps, sorted(got))
+                    for w in (400, 500, 600, 700, 900):
+                        f = fonts(slot, f"cjk{w}")
+                        want = expected_cjk_face(cjk_rows, w, lighter)
+                        got = [x["postScriptName"] for x in f]
+                        if want:
+                            add(f"Chinese {w} -> {want}", got == [want], got)
+                        else:
+                            add(f"Chinese {w} -> browser fallback (synthetic bold)", f and all(g in cjk_ps for g in got), got)
+                    f = fonts(slot, "cjkitalic")
+                    add("italic Chinese still in the CJK font", f and all(x["postScriptName"] in cjk_ps for x in f), [x["postScriptName"] for x in f])
+    finally:
+        c.eval("document.getElementById('nfh-probe')?.remove()")
+    return out
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--port", type=int, default=cdp.PORT)
     p.add_argument("--page-title", default="Notion Font Helper 测试页")
     p.add_argument("--quick", action="store_true", help="page surface only: skip views, peek and menu states")
+    p.add_argument("--probe", action="store_true", help="only run the typography font probe (CSS.getPlatformFontsForNode) with the user's current settings")
     a = p.parse_args()
     title = a.page_title
 
@@ -394,6 +521,17 @@ def main():
     c, target = cdp.active_page(a.port)
     require_test_page(c, title)
     original = c.eval_isolated("chrome.storage.local.get('settings').then(r => r.settings || null)")
+    if a.probe:
+        faces = c.eval_isolated("chrome.storage.local.get('fontCatalog').then(r => (r.fontCatalog && r.fontCatalog.faces) || {})")
+        try:
+            res = font_probe(c, original, faces)
+        finally:
+            set_storage(c, original)
+        for r in res:
+            print(("PASS " if r["ok"] else "FAIL ") + r["check"] + ("" if r["ok"] else f"  {r['detail']}"))
+        (out / "probe.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+        print("probe:", out)
+        return 0 if res and all(r["ok"] for r in res) else 1
     start_style = page_style(c)
     results, size_results, lat, meta = [], [], None, {"target": target["url"], "start_style": start_style}
 

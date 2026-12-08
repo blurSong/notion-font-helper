@@ -36,7 +36,7 @@ test('buildCss with hostile names stays inside one declaration', () => {
 test('normalizeSettings tolerates garbage', () => {
   for (const g of [undefined, null, 5, 'x', [], { slots: 7 }, { slots: { serif: 'x', mono: [] } }]) {
     const n = F.normalizeSettings(g);
-    assert.equal(n.schemaVersion, 2);
+    assert.equal(n.schemaVersion, 3);
     assert.deepEqual(Object.keys(n.slots), F.SLOT_IDS);
     for (const id of F.SLOT_IDS) assert.deepEqual(n.slots[id], { latin: '', cjk: '', size: null });
   }
@@ -98,10 +98,10 @@ test('normalizeSize', () => {
   assert.equal(n('code', 85), null);
 });
 
-test('v1 settings migrate to v2', () => {
+test('v1 settings migrate to the current schema', () => {
   const v1 = { schemaVersion: 1, enabled: true, slots: { serif: { latin: 'A', cjk: '' } } };
   const n = F.normalizeSettings(v1);
-  assert.equal(n.schemaVersion, 2);
+  assert.equal(n.schemaVersion, 3);
   assert.deepEqual(n.slots.serif, { latin: 'A', cjk: '', size: null });
   assert.equal(n.slots.code.size, null);
   assert.equal(F.normalizeSettings({ slots: { mono: { size: '18' } } }).slots.mono.size, 18);
@@ -141,6 +141,112 @@ test('v0.1.0-style settings produce the same font rules', () => {
   assert.equal(css,
     `${F.SELECTORS.serif.join(',\n')} {\n  font-family: "Inter", ${F.NOTION_STACKS.serif} !important;\n}\n` +
     `${F.SELECTORS.code.join(',\n')} {\n  font-family: "Fira", "X", ${F.NOTION_STACKS.code} !important;\n}`);
+});
+
+const fam = (weights) => weights.map((w) => [`F ${w}`, `F-${w}`, { 100: 'Thin', 200: 'ExtraLight', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold', 900: 'Black' }[w]]);
+const ranges = (ws) => F.weightRanges(ws, true).map((r) => r.join('-'));
+
+test('parseStyle', () => {
+  const p = F.parseStyle;
+  assert.deepEqual(p('Regular'), { weight: 400, italic: false, normalWidth: true });
+  assert.equal(p('').weight, 400);
+  assert.equal(p('Hairline').weight, 100);
+  assert.equal(p('Extra Light').weight, 200);
+  assert.equal(p('UltraLight').weight, 200);
+  assert.equal(p('Light').weight, 300);
+  assert.equal(p('Book').weight, 400);
+  assert.equal(p('MEDIUM').weight, 500);
+  assert.equal(p('Semi-Bold').weight, 600);
+  assert.equal(p('DemiBold').weight, 600);
+  assert.equal(p('Bold').weight, 700);
+  assert.equal(p('ExtraBold').weight, 800);
+  assert.equal(p('Heavy').weight, 900);
+  assert.equal(p('Black Italic').weight, 900);
+  assert.equal(p('Mystery').weight, 400);
+  assert.equal(p('Bold Italic').italic, true);
+  assert.equal(p('Light Oblique').italic, true);
+  for (const w of ['Condensed', 'SemiCondensed Bold', 'Narrow', 'Compressed', 'Expanded', 'Extended', 'Wide']) assert.equal(p(w).normalWidth, false, w);
+});
+
+test('weight range tables', () => {
+  assert.deepEqual(ranges([100, 300, 400, 500, 700, 900]), ['1-299', '300-399', '400-499', '500-699', '700-899', '900-1000']);
+  assert.deepEqual(ranges([300, 400, 700]), ['1-399', '400-599', '700-1000']);
+  assert.deepEqual(ranges([400]), ['1-599']);
+  assert.deepEqual(ranges([200, 300, 400, 500, 600, 700, 900]), ['1-299', '300-399', '400-499', '500-599', '600-699', '700-899', '900-1000']);
+  assert.deepEqual(ranges([300, 400, 500]), ['1-399', '400-499', '500-1000']);
+  assert.deepEqual(F.weightRanges([300, 400, 700], false), [[300, 300], [400, 400], [700, 700]]);
+});
+
+const cfg = (slot, typography) => ({ enabled: true, slots: { default: slot }, typography });
+const T = (a, b) => ({ cjkPunctuation: a, cjkLighterWeights: b });
+
+test('exact @font-face output for a small fixture', () => {
+  const faces = { Han: [['Han Light', 'Han-Light', 'Light'], ['Han Regular', 'Han-Regular', 'Regular'], ['Han Bold', 'Han-Bold', 'Bold'], ['Han Bold Italic', 'Han-BoldItalic', 'Bold Italic'], ['Han Condensed', 'Han-Cond', 'Condensed']] };
+  const out = F.buildStacks(cfg({ latin: 'Lat', cjk: 'Han' }, T(true, true)), faces);
+  const rule = (name, fw, st, src, range) => `@font-face {\n  font-family: "${name}";\n  src: ${src};\n  font-weight: ${fw};\n  font-style: ${st};${range ? `\n  unicode-range: ${range};` : ''}\n}`;
+  const R = 'U+B7, U+2014, U+2018-2019, U+201C-201D, U+2026';
+  const faceList = [['1 399', 'normal', 'local("Han Light"), local("Han-Light")'], ['400 599', 'normal', 'local("Han Regular"), local("Han-Regular")'],
+    ['700 1000', 'normal', 'local("Han Bold"), local("Han-Bold")'], ['1 1000', 'italic', 'local("Han Bold Italic"), local("Han-BoldItalic")']];
+  const expected = [
+    ...faceList.map(([fw, st, src]) => rule('NFH Punct default', fw, st, src, R)),
+    ...faceList.map(([fw, st, src]) => rule('NFH CJK default', fw, st, src, '')),
+  ].join('\n');
+  assert.equal(out.fontFaceCss, expected);
+  assert.equal(F.PUNCT_RANGE, R);
+});
+
+test('stack order and which synthetic families exist', () => {
+  const faces = { Han: fam([400, 700]) };
+  const stack = (settings) => F.buildStacks(settings, faces).stacks.default;
+  const base = F.NOTION_STACKS.default;
+  assert.equal(stack(cfg({ latin: 'Lat', cjk: 'Han' }, T(true, true))), `"NFH Punct default", "Lat", "NFH CJK default", "Han", ${base}`);
+  assert.equal(stack(cfg({ latin: 'Lat', cjk: 'Han' }, T(false, true))), `"Lat", "NFH CJK default", "Han", ${base}`);
+  assert.equal(stack(cfg({ latin: 'Lat', cjk: 'Han' }, T(true, false))), `"NFH Punct default", "Lat", "Han", ${base}`);
+  assert.equal(stack(cfg({ latin: 'Lat', cjk: 'Han' }, T(false, false))), `"Lat", "Han", ${base}`);
+  assert.equal(stack(cfg({ latin: '', cjk: 'Han' }, T(true, true))), `"NFH CJK default", "Han", ${base}`);
+  assert.equal(stack(cfg({ latin: 'Lat', cjk: '' }, T(true, true))), `"Lat", ${base}`);
+  assert.equal(stack(cfg({ latin: '', cjk: '' }, T(true, true))), null);
+  const off = F.buildStacks(cfg({ latin: 'Lat', cjk: 'Han' }, T(true, false)), faces).fontFaceCss;
+  assert.ok(off.includes('font-weight: 400;') && off.includes('font-weight: 700;') && !off.includes('NFH CJK'));
+  assert.ok(F.buildStacks(cfg({ latin: 'Lat', cjk: 'han' }, T(true, true)), faces).fontFaceCss.includes('NFH Punct default'));
+  assert.ok(!F.buildStacks(cfg({ latin: 'Lat', cjk: 'Han' }, T(false, true)), faces).fontFaceCss.includes('unicode-range'));
+});
+
+test('width variants skipped, duplicates deduped, italic grouped', () => {
+  const faces = { Han: [['A', 'a', 'Regular'], ['A2', 'a2', 'Regular'], ['C', 'c', 'Condensed Bold'], ['I', 'i', 'Italic']] };
+  const css = F.buildStacks(cfg({ latin: 'L', cjk: 'Han' }, T(false, true)), faces).fontFaceCss;
+  assert.equal(css.match(/@font-face/g).length, 2);
+  assert.ok(css.includes('local("A")') && !css.includes('A2') && !css.includes('"C"'));
+  assert.ok(css.includes('font-weight: 1 599;\n  font-style: normal') && css.includes('font-weight: 1 599;\n  font-style: italic'));
+});
+
+test('hostile face names stay inside local()', () => {
+  const faces = { Han: [['x"); } body{color:red} /*</style>', 'ps}{', 'Regular']] };
+  const css = F.buildStacks(cfg({ latin: 'L', cjk: 'Han' }, T(false, true)), faces).fontFaceCss;
+  assert.ok(!css.includes('</style>'));
+  assert.equal(css.split('{').length - 1, 1);
+  assert.equal(css.split('}').length - 1, 1);
+});
+
+test('no faces -> identical to the v0.3.2 output', () => {
+  const s = { enabled: true, slots: { default: { latin: 'Lat', cjk: 'Han', size: 18 }, code: { latin: 'Mono', cjk: '', size: 100 } } };
+  const old = F.buildCss(s);
+  assert.equal(F.buildCss(s, undefined), old);
+  assert.equal(F.buildCss(s, {}), old);
+  assert.equal(F.buildCss(s, { Other: fam([400]) }), old);
+  assert.ok(old.includes(`"Lat", "Han", ${F.NOTION_STACKS.default} !important`) && !old.includes('@font-face'));
+  assert.equal(F.buildCss({ ...s, enabled: false }, { Han: fam([400]) }), '');
+  assert.ok(F.buildCss(s, { Han: fam([400]) }).startsWith('@font-face'));
+});
+
+test('typography normalization (v1/v2/v3)', () => {
+  const n = F.normalizeSettings;
+  assert.deepEqual(n({ schemaVersion: 2, slots: {} }).typography, { cjkPunctuation: true, cjkLighterWeights: true });
+  assert.deepEqual(n({ typography: { cjkPunctuation: false } }).typography, { cjkPunctuation: false, cjkLighterWeights: true });
+  assert.deepEqual(n({ typography: { cjkPunctuation: 'no', cjkLighterWeights: 0 } }).typography, { cjkPunctuation: true, cjkLighterWeights: true });
+  assert.deepEqual(n({ typography: 5 }).typography, { cjkPunctuation: true, cjkLighterWeights: true });
+  assert.deepEqual(n({ typography: { cjkLighterWeights: false, extra: 1 } }).typography, { cjkPunctuation: true, cjkLighterWeights: false });
+  assert.equal(n({ schemaVersion: 3 }).schemaVersion, 3);
 });
 
 test('manifest is sane', () => {

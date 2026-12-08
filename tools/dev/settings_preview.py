@@ -20,10 +20,13 @@ from pathlib import Path
 
 import websocket
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import real_faces  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 FIREFOX = Path(os.environ["LOCALAPPDATA"]) / "Mozilla Firefox" / "firefox.exe"
 PAGE = (ROOT / "extension" / "settings" / "settings.html").as_uri()
-BACKUP = sorted((ROOT / "test-artifacts").glob("user-settings-backup-*.json"))[-1]
+BACKUP = ROOT / "test-artifacts" / "user-settings-backup-20261208-v030.json"
 FONTS = ROOT / "research" / "installed_fonts.txt"
 
 SHIM = """() => {
@@ -62,7 +65,7 @@ SHIM = """() => {
   // stands in for the content script: answer a refresh request with a newer catalog
   listeners.push((ch) => {
     if (ch.catalogRequestAt && window.__shimAnswer !== false) {
-      setTimeout(() => local.set({ fontCatalog: { updatedAt: Date.now(), families: store.fontCatalog.families } }), 500);
+      setTimeout(() => local.set({ fontCatalog: { ...store.fontCatalog, updatedAt: Date.now() } }), 500);
     }
   });
 }"""
@@ -127,7 +130,8 @@ class Session:
         families = sorted({l.strip() for l in FONTS.read_text(encoding="utf-8").splitlines() if l.strip()}, key=str.lower)
         self.settings = json.loads(BACKUP.read_text(encoding="utf-8"))
         manifest = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
-        seed = {"settings": self.settings, "fontCatalog": {"updatedAt": int(time.time() * 1000), "families": families}}
+        seed = {"settings": self.settings, "fontCatalog": {"version": 2, "updatedAt": int(time.time() * 1000), "families": families,
+                                                                   "faces": real_faces.faces_for(sorted({f for sl in self.settings["slots"].values() for f in (sl["latin"], sl["cjk"]) if f}))}}
         self.b.call("script.addPreloadScript", functionDeclaration=SHIM.replace("__SEED__", json.dumps(seed)).replace("__VERSION__", json.dumps(manifest["version"])))
         self.viewport(784, 535)
         self.b.call("browsingContext.navigate", context=self.ctx, url=PAGE, wait="complete")
@@ -275,6 +279,16 @@ def run_theme(theme, port, out, report):
         s.hover('[data-slot="serif"]')
         record("8-nav-hover")
         s.leave()
+        s.set_settings({**base, "typography": {"cjkPunctuation": True, "cjkLighterWeights": True}}, "typography")
+        record("9-typography-on")
+        s.set_settings({**base, "typography": {"cjkPunctuation": False, "cjkLighterWeights": False}}, "typography")
+        record("10-typography-off")
+        s.set_settings({**base, "typography": {"cjkPunctuation": True, "cjkLighterWeights": True}}, "default")
+        record("11-default-typography-on")
+        no_cjk = json.loads(json.dumps(base))
+        no_cjk["slots"]["default"]["cjk"] = ""
+        s.set_settings(no_cjk, "typography")
+        record("12-typography-no-cjk-note")
         report[theme] = states
     finally:
         s.close()

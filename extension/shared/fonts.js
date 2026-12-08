@@ -56,10 +56,12 @@
   };
 
   const emptySlot = () => ({ latin: '', cjk: '', size: null });
+  const DEFAULT_TYPOGRAPHY = { cjkPunctuation: true, cjkLighterWeights: true };
   const DEFAULT_SETTINGS = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     enabled: true,
     slots: { default: emptySlot(), serif: emptySlot(), mono: emptySlot(), code: emptySlot() },
+    typography: { ...DEFAULT_TYPOGRAPHY },
   };
 
   const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
@@ -83,11 +85,13 @@
   function normalizeSettings(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const slots = src.slots && typeof src.slots === 'object' ? src.slots : {};
-    const out = { schemaVersion: 2, enabled: src.enabled !== false, slots: {} };
+    const out = { schemaVersion: 3, enabled: src.enabled !== false, slots: {}, typography: {} };
     for (const id of SLOT_IDS) {
       const s = slots[id] && typeof slots[id] === 'object' ? slots[id] : {};
       out.slots[id] = { latin: cleanName(s.latin), cjk: cleanName(s.cjk), size: normalizeSize(id, s.size) };
     }
+    const t = src.typography && typeof src.typography === 'object' ? src.typography : {};
+    for (const k of Object.keys(DEFAULT_TYPOGRAPHY)) out.typography[k] = typeof t[k] === 'boolean' ? t[k] : DEFAULT_TYPOGRAPHY[k];
     return out;
   }
 
@@ -114,6 +118,98 @@
     return parts.join(', ');
   }
 
+
+  // Typography rules. Both are built from standard @font-face + local() over the faces queryLocalFonts() reports,
+  // so no DOM changes are needed.
+  //  - Ambiguous-width punctuation (East Asian Width "A": " " ' ' - ... middle dot) is drawn by the CJK font
+  //    through a unicode-range-limited synthetic family placed before the latin font (like Vim's ambiwidth=double).
+  //  - When the CJK font lacks a requested weight, the next lighter face is used, except that bold requests (>= 600)
+  //    never map below 500: the face weight range is capped at 599 there and the browser falls back to heavier/synthetic bold.
+  const PUNCT_RANGE = 'U+B7, U+2014, U+2018-2019, U+201C-201D, U+2026';
+  const WEIGHT_WORDS = [
+    ['extralight', 200], ['ultralight', 200], ['extrabold', 800], ['ultrabold', 800], ['semibold', 600], ['demibold', 600],
+    ['thin', 100], ['hairline', 100], ['light', 300], ['medium', 500], ['bold', 700], ['black', 900], ['heavy', 900],
+  ];
+  const ABNORMAL_WIDTH = /condensed|narrow|compressed|expanded|extended|wide/;
+
+  function parseStyle(style) {
+    const t = String(style || '').toLowerCase().replace(/[\s_-]+/g, '');
+    const hit = WEIGHT_WORDS.find(([w]) => t.includes(w));
+    return { weight: hit ? hit[1] : 400, italic: /italic|oblique/.test(t), normalWidth: !ABNORMAL_WIDTH.test(t) };
+  }
+
+  function weightRanges(weights, lighter) {
+    return weights.map((w, i) => {
+      if (!lighter) return [w, w];
+      const lo = i === 0 ? 1 : w;
+      let hi = i === weights.length - 1 ? 1000 : weights[i + 1] - 1;
+      if (w < 500 && hi >= 600) hi = 599;
+      return [lo, hi];
+    });
+  }
+
+  function findFaces(faces, family) {
+    if (!faces || typeof faces !== 'object' || !family) return null;
+    const key = Object.keys(faces).find((k) => k.toLowerCase() === family.toLowerCase());
+    return key && Array.isArray(faces[key]) ? faces[key] : null;
+  }
+
+  // @font-face rules for one synthetic family built from the family's faces (normal width only).
+  function faceRules(synthName, rows, lighter, range) {
+    const groups = { false: new Map(), true: new Map() };
+    for (const row of rows) {
+      if (!Array.isArray(row)) continue;
+      const [full, ps, style] = row;
+      const p = parseStyle(style);
+      if (!p.normalWidth || !(full || ps) || groups[p.italic].has(p.weight)) continue;
+      groups[p.italic].set(p.weight, [full, ps]);
+    }
+    const rules = [];
+    for (const italic of [false, true]) {
+      const weights = [...groups[italic].keys()].sort((a, b) => a - b);
+      const ranges = weightRanges(weights, lighter);
+      weights.forEach((w, i) => {
+        const src = groups[italic].get(w).filter(Boolean).map((n) => `local(${quoteFamily(n)})`).join(', ');
+        const [lo, hi] = ranges[i];
+        rules.push(`@font-face {\n  font-family: ${quoteFamily(synthName)};\n  src: ${src};\n  font-weight: ${lo === hi ? lo : `${lo} ${hi}`};\n  font-style: ${italic ? 'italic' : 'normal'};${range ? `\n  unicode-range: ${range};` : ''}\n}`);
+      });
+    }
+    return rules;
+  }
+
+  function buildStacks(settings, faces) {
+    const s = normalizeSettings(settings);
+    const t = s.typography;
+    const face = [];
+    const stacks = {};
+    for (const id of SLOT_IDS) {
+      const slot = s.slots[id];
+      const parts = [];
+      if (!slot.latin && !slot.cjk) {
+        stacks[id] = null;
+        continue;
+      }
+      const rows = slot.cjk ? findFaces(faces, slot.cjk) : null;
+      const punct = !!(rows && t.cjkPunctuation && slot.latin);
+      const lighter = !!(rows && t.cjkLighterWeights);
+      const punctRules = punct ? faceRules(`NFH Punct ${id}`, rows, t.cjkLighterWeights, PUNCT_RANGE) : [];
+      const cjkRules = lighter ? faceRules(`NFH CJK ${id}`, rows, true, '') : [];
+      if (punctRules.length) {
+        face.push(...punctRules);
+        parts.push(quoteFamily(`NFH Punct ${id}`));
+      }
+      if (slot.latin) parts.push(quoteFamily(slot.latin));
+      if (cjkRules.length) {
+        face.push(...cjkRules);
+        parts.push(quoteFamily(`NFH CJK ${id}`));
+      }
+      if (slot.cjk) parts.push(quoteFamily(slot.cjk));
+      parts.push(NOTION_STACKS[id]);
+      stacks[id] = parts.join(', ');
+    }
+    return { fontFaceCss: face.join('\n'), stacks };
+  }
+
   const fmt = (n) => String(Math.round(n * 100) / 100);
 
   function buildSizeRules(slotId, size) {
@@ -129,17 +225,18 @@
     ];
   }
 
-  function buildCss(settings) {
+  function buildCss(settings, faces) {
     const s = normalizeSettings(settings);
     if (!s.enabled) return '';
-    const rules = [];
+    const built = buildStacks(s, faces);
+    const rules = built.fontFaceCss ? [built.fontFaceCss] : [];
     for (const id of SLOT_IDS) {
-      const stack = buildStack(id, s.slots[id]);
+      const stack = built.stacks[id];
       if (stack) rules.push(`${SELECTORS[id].join(',\n')} {\n  font-family: ${stack} !important;\n}`);
     }
     for (const id of SLOT_IDS) rules.push(...buildSizeRules(id, s.slots[id].size));
     return rules.join('\n');
   }
 
-  return { NOTION_STACKS, SLOT_IDS, SELECTORS, SIZE_SPEC, SIZE_CONTAINERS, DEFAULT_SETTINGS, normalizeSize, normalizeSettings, quoteFamily, buildStack, buildCss };
+  return { NOTION_STACKS, SLOT_IDS, SELECTORS, SIZE_SPEC, SIZE_CONTAINERS, DEFAULT_SETTINGS, DEFAULT_TYPOGRAPHY, PUNCT_RANGE, normalizeSize, normalizeSettings, quoteFamily, buildStack, buildStacks, parseStyle, weightRanges, buildCss };
 });
