@@ -41,3 +41,10 @@ textarea { width: 100%; padding: 8px; border: 1px solid var(--border); border-ra
 .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .row .muted { margin: 0; }
 .err { color: var(--warn); }
+.size-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 10px; }
+.size-row label { font-size: 12px; color: var(--muted); }
+.size-input { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+.size-input input { width: 76px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+.size-input input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.size-hint { margin: 0; flex: 1 1 200px; }
+.size-row .warn { flex-basis: 100%; }

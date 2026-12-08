@@ -36,9 +36,9 @@ test('buildCss with hostile names stays inside one declaration', () => {
 test('normalizeSettings tolerates garbage', () => {
   for (const g of [undefined, null, 5, 'x', [], { slots: 7 }, { slots: { serif: 'x', mono: [] } }]) {
     const n = F.normalizeSettings(g);
-    assert.equal(n.schemaVersion, 1);
+    assert.equal(n.schemaVersion, 2);
     assert.deepEqual(Object.keys(n.slots), F.SLOT_IDS);
-    for (const id of F.SLOT_IDS) assert.deepEqual(n.slots[id], { latin: '', cjk: '' });
+    for (const id of F.SLOT_IDS) assert.deepEqual(n.slots[id], { latin: '', cjk: '', size: null });
   }
   const n = F.normalizeSettings({ enabled: false, extra: 1, slots: { serif: { latin: ' A\u0000\n B ', cjk: 5, x: 1 }, bogus: {} } });
   assert.equal(n.enabled, false);
@@ -79,6 +79,61 @@ function NOTION_STACK_STRIP() {
 
 test('default slot excludes comic pages', () => {
   for (const s of F.SELECTORS.default) assert.ok(s.includes(':not([style*="Comic Sans MS"])'), s);
+});
+
+test('normalizeSize', () => {
+  const n = F.normalizeSize;
+  assert.equal(n('default', '18'), 18);
+  assert.equal(n('default', 18.3), 18.5);
+  assert.equal(n('default', 5), 10);
+  assert.equal(n('default', 100), 40);
+  for (const v of ['abc', null, undefined, '', '  ', NaN, Infinity, {}, []]) assert.equal(n('default', v), null, String(v));
+  assert.equal(n('code', 84.6), 85);
+  assert.equal(n('code', 30), 50);
+  assert.equal(n('code', 999), 150);
+});
+
+test('v1 settings migrate to v2', () => {
+  const v1 = { schemaVersion: 1, enabled: true, slots: { serif: { latin: 'A', cjk: '' } } };
+  const n = F.normalizeSettings(v1);
+  assert.equal(n.schemaVersion, 2);
+  assert.deepEqual(n.slots.serif, { latin: 'A', cjk: '', size: null });
+  assert.equal(n.slots.code.size, null);
+  assert.equal(F.normalizeSettings({ slots: { mono: { size: '18' } } }).slots.mono.size, 18);
+});
+
+const sized = (o) => ({ enabled: true, slots: o });
+test('size CSS: exact output for worked examples', () => {
+  const d = F.SELECTORS.default[0];
+  assert.equal(F.buildCss(sized({ default: { size: 18 } })),
+    `${d}[style*="font-size: 16px"] {\n  font-size: 18px !important;\n}\n${d}[style*="font-size: 14px"] {\n  font-size: 15.75px !important;\n}`);
+  assert.equal(F.buildCss(sized({ serif: { size: 20 } })),
+    '.notion-page-content[style*="Lyon-Text"][style*="font-size: 17px"] {\n  font-size: 20px !important;\n}\n' +
+    '.notion-page-content[style*="Lyon-Text"][style*="font-size: 15px"] {\n  font-size: 17.65px !important;\n}');
+  assert.equal(F.buildCss(sized({ mono: { size: 18 } })),
+    '.notion-page-content[style*="iawriter-mono"][style*="font-size: 15px"] {\n  font-size: 18px !important;\n}\n' +
+    '.notion-page-content[style*="iawriter-mono"][style*="font-size: 14px"] {\n  font-size: 16.8px !important;\n}');
+  assert.equal(F.buildCss(sized({ code: { size: 100 } })),
+    '.notion-page-content [style*="SFMono-Regular"] {\n  font-size: 100% !important;\n}');
+});
+
+test('size rules: size-only slot has no font rules, notion value emits nothing, disabled is empty', () => {
+  const css = F.buildCss(sized({ serif: { size: 20 } }));
+  assert.ok(!css.includes('font-family'));
+  assert.equal(F.buildCss(sized({ default: { size: 16 }, serif: { size: 17 }, mono: { size: 15 }, code: { size: 85 } })), '');
+  assert.equal(F.buildCss({ enabled: false, slots: { default: { size: 20 } } }), '');
+  const all = F.buildCss(sized({ default: { latin: 'X', size: 20 }, code: { size: 120 } }));
+  assert.ok(all.includes('font-family') && all.includes('font-size'));
+  assert.ok(!/Segoe UI"/.test(css));
+  for (const r of css.match(/font-size:[^;]*;/g)) assert.ok(r.endsWith(' !important;'));
+});
+
+test('v0.1.0-style settings produce the same font rules', () => {
+  const v1 = { schemaVersion: 1, enabled: true, slots: { serif: { latin: 'Inter', cjk: '' }, code: { latin: 'Fira', cjk: 'X' } } };
+  const css = F.buildCss(v1);
+  assert.equal(css,
+    `${F.SELECTORS.serif.join(',\n')} {\n  font-family: "Inter", ${F.NOTION_STACKS.serif} !important;\n}\n` +
+    `${F.SELECTORS.code.join(',\n')} {\n  font-family: "Fira", "X", ${F.NOTION_STACKS.code} !important;\n}`);
 });
 
 test('manifest is sane', () => {

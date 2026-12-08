@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const { SLOT_IDS, NOTION_STACKS, DEFAULT_SETTINGS, normalizeSettings, buildStack } = NFH;
+  const { SLOT_IDS, NOTION_STACKS, SIZE_SPEC, DEFAULT_SETTINGS, normalizeSettings, normalizeSize, buildStack } = NFH;
 
   const SLOTS = {
     default: { title: '默认', desc: '页面样式为「默认」时的正文、标题和页面标题（不含侧边栏等界面）。', sample: 'The quick brown fox 0123 敏捷的棕色狐狸跳过了懒狗。“引号”' },
@@ -10,6 +10,8 @@
   };
   const FIELDS = [['latin', '西文字体'], ['cjk', '中文字体']];
   const MAX_SUGGESTIONS = 50;
+  const PREVIEW_BASE_PX = 16;
+  const round2 = (n) => Math.round(n * 100) / 100;
 
   const $ = (id) => document.getElementById(id);
   const el = (tag, props, ...kids) => {
@@ -43,6 +45,16 @@
     const r = refs[id];
     const slot = settings.slots[id];
     r.preview.style.fontFamily = buildStack(id, slot) || NOTION_STACKS[id];
+    const spec = SIZE_SPEC[id];
+    if (id === 'code') {
+      r.preview.style.fontSize = `${round2((PREVIEW_BASE_PX * (slot.size ?? spec.notion)) / 100)}px`;
+      r.sizeHint.textContent = `相对周围文字的比例，Notion 默认 ${spec.notion}%`;
+    } else {
+      r.preview.style.fontSize = `${slot.size ?? spec.notion}px`;
+      r.sizeHint.textContent = slot.size === null
+        ? '保持 Notion 默认'
+        : `Notion 默认 ${spec.notion}px；开启「小号文字」的页面：${spec.notionSmall}px → ${round2((slot.size * spec.notionSmall) / spec.notion)}px`;
+    }
     for (const [key] of FIELDS) {
       const v = (slot[key] || '').trim();
       const missing = v && familySet.size && !familySet.has(v.toLowerCase());
@@ -58,6 +70,8 @@
         const input = refs[id][key].input;
         if (document.activeElement !== input) input.value = settings.slots[id][key];
       }
+      if (document.activeElement !== refs[id].sizeInput) refs[id].sizeInput.value = settings.slots[id].size ?? '';
+      refs[id].sizeWarn.textContent = '';
       renderSlot(id);
     }
   }
@@ -143,6 +157,40 @@
       warn);
   }
 
+  function sizeRow(id) {
+    const spec = SIZE_SPEC[id];
+    const input = el('input', { type: 'number', id: `${id}-size`, min: spec.min, max: spec.max, step: spec.step, placeholder: String(spec.notion) });
+    const hint = el('span', { className: 'muted size-hint' });
+    const warn = el('div', { className: 'warn' });
+    const range = `范围 ${spec.min}–${spec.max}${spec.unit}`;
+    input.addEventListener('input', () => {
+      const raw = input.value.trim();
+      const n = Number(raw);
+      if (!raw) {
+        settings.slots[id].size = null;
+      } else if (!Number.isFinite(n) || n < spec.min || n > spec.max) {
+        warn.textContent = range;
+        return;
+      } else {
+        settings.slots[id].size = normalizeSize(id, n);
+      }
+      warn.textContent = '';
+      renderSlot(id);
+      persist();
+    });
+    input.addEventListener('blur', () => {
+      warn.textContent = '';
+      input.value = settings.slots[id].size ?? '';
+      renderSlot(id);
+      persist();
+    });
+    Object.assign(refs[id], { sizeInput: input, sizeHint: hint, sizeWarn: warn });
+    return el('div', { className: 'size-row' },
+      el('label', { htmlFor: input.id, textContent: '字号' }),
+      el('div', { className: 'size-input' }, input, el('span', { textContent: spec.unit })),
+      hint, warn);
+  }
+
   function buildCards() {
     const host = $('cards');
     for (const id of SLOT_IDS) {
@@ -151,7 +199,7 @@
       const preview = el('div', { className: 'preview', textContent: info.sample });
       const reset = el('button', { type: 'button', textContent: '恢复 Notion 默认' });
       reset.addEventListener('click', () => {
-        settings.slots[id] = { latin: '', cjk: '' };
+        settings.slots[id] = { latin: '', cjk: '', size: null };
         renderAll();
         persist();
       });
@@ -159,6 +207,7 @@
         el('h2', { textContent: info.title }),
         el('p', { className: 'muted', textContent: info.desc }),
         el('div', { className: 'fields' }, ...FIELDS.map(([k, l]) => combo(id, k, l))),
+        sizeRow(id),
         preview,
         el('div', { className: 'card-foot' }, reset));
       Object.assign(refs[id], { card, preview });

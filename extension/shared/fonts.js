@@ -39,15 +39,26 @@
     code: [`${PAGE} [style*="SFMono-Regular"]`],
   };
 
+  // Notion sets font-size inline in px on .notion-page-content (16/14 default, 17/15 serif, 15/14 mono;
+  // second value = "small text"). Headings, inline code and code blocks are em/% relative to it, so
+  // overriding the container scales them like Notion's own style switch. The page title is fixed-size.
+  const SIZE_SPEC = {
+    default: { unit: 'px', notion: 16, notionSmall: 14, min: 10, max: 40, step: 0.5 },
+    serif: { unit: 'px', notion: 17, notionSmall: 15, min: 10, max: 40, step: 0.5 },
+    mono: { unit: 'px', notion: 15, notionSmall: 14, min: 10, max: 40, step: 0.5 },
+    code: { unit: '%', notion: 85, min: 50, max: 150, step: 1 },
+  };
+  const SIZE_CONTAINERS = {
+    default: DEFAULT_PAGE,
+    serif: `${PAGE}[style*="Lyon-Text"]`,
+    mono: `${PAGE}[style*="iawriter-mono"]`,
+  };
+
+  const emptySlot = () => ({ latin: '', cjk: '', size: null });
   const DEFAULT_SETTINGS = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     enabled: true,
-    slots: {
-      default: { latin: '', cjk: '' },
-      serif: { latin: '', cjk: '' },
-      mono: { latin: '', cjk: '' },
-      code: { latin: '', cjk: '' },
-    },
+    slots: { default: emptySlot(), serif: emptySlot(), mono: emptySlot(), code: emptySlot() },
   };
 
   const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
@@ -57,13 +68,23 @@
     return v.replace(CONTROL_CHARS, '').trim().slice(0, MAX_LEN).trim();
   }
 
+  function normalizeSize(slotId, v) {
+    const spec = SIZE_SPEC[slotId];
+    if (!spec || v === null || v === undefined || (typeof v === 'string' && !v.trim())) return null;
+    if (typeof v !== 'number' && typeof v !== 'string') return null;
+    const n = Number(v);
+    if (!Number.isFinite(n)) return null;
+    const clamped = Math.min(spec.max, Math.max(spec.min, n));
+    return Math.round(clamped / spec.step) * spec.step;
+  }
+
   function normalizeSettings(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const slots = src.slots && typeof src.slots === 'object' ? src.slots : {};
-    const out = { schemaVersion: 1, enabled: src.enabled !== false, slots: {} };
+    const out = { schemaVersion: 2, enabled: src.enabled !== false, slots: {} };
     for (const id of SLOT_IDS) {
       const s = slots[id] && typeof slots[id] === 'object' ? slots[id] : {};
-      out.slots[id] = { latin: cleanName(s.latin), cjk: cleanName(s.cjk) };
+      out.slots[id] = { latin: cleanName(s.latin), cjk: cleanName(s.cjk), size: normalizeSize(id, s.size) };
     }
     return out;
   }
@@ -91,6 +112,20 @@
     return parts.join(', ');
   }
 
+  const fmt = (n) => String(Math.round(n * 100) / 100);
+
+  function buildSizeRules(slotId, size) {
+    const spec = SIZE_SPEC[slotId];
+    if (size === null || size === spec.notion) return [];
+    if (slotId === 'code') return [`${SELECTORS.code.join(',\n')} {\n  font-size: ${fmt(size)}% !important;\n}`];
+    const c = SIZE_CONTAINERS[slotId];
+    const small = (size * spec.notionSmall) / spec.notion;
+    return [
+      `${c}[style*="font-size: ${spec.notion}px"] {\n  font-size: ${fmt(size)}px !important;\n}`,
+      `${c}[style*="font-size: ${spec.notionSmall}px"] {\n  font-size: ${fmt(small)}px !important;\n}`,
+    ];
+  }
+
   function buildCss(settings) {
     const s = normalizeSettings(settings);
     if (!s.enabled) return '';
@@ -99,8 +134,9 @@
       const stack = buildStack(id, s.slots[id]);
       if (stack) rules.push(`${SELECTORS[id].join(',\n')} {\n  font-family: ${stack} !important;\n}`);
     }
+    for (const id of SLOT_IDS) rules.push(...buildSizeRules(id, s.slots[id].size));
     return rules.join('\n');
   }
 
-  return { NOTION_STACKS, SLOT_IDS, SELECTORS, DEFAULT_SETTINGS, normalizeSettings, quoteFamily, buildStack, buildCss };
+  return { NOTION_STACKS, SLOT_IDS, SELECTORS, SIZE_SPEC, SIZE_CONTAINERS, DEFAULT_SETTINGS, normalizeSize, normalizeSettings, quoteFamily, buildStack, buildCss };
 });

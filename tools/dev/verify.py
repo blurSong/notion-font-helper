@@ -35,10 +35,16 @@ VIEWS = ["表格", "看板", "画廊", "列表"]
 
 
 def settings_with(**slots):
-    return {"schemaVersion": 1, "enabled": True,
+    return {"schemaVersion": 2, "enabled": True,
             "slots": {s: ({"latin": f"NFH {s} Latin", "cjk": f"NFH {s} CJK"} if s in slots else {"latin": "", "cjk": ""}) for s in SLOTS}}
 
 
+NOTION_PX = {"default": 16, "serif": 17, "mono": 15}
+NOTION_SMALL_PX = {"default": 14, "serif": 15, "mono": 14}
+SIZE_SCENARIO = {"schemaVersion": 2, "enabled": True, "slots": {
+    "default": {"latin": "", "cjk": "", "size": 20}, "serif": {"latin": "", "cjk": "", "size": 20},
+    "mono": {"latin": "", "cjk": "", "size": 18}, "code": {"latin": "", "cjk": "", "size": 100}}}
+SIZE_TOL = 0.1
 ALL = settings_with(**{s: 1 for s in SLOTS})
 SCENARIOS = {
     "a_all": ALL,
@@ -73,7 +79,8 @@ CENSUS_JS = """((regions, only) => {
     const base = (root || region) + '|' + parts.join('<');
     const n = (seen.get(base) || 0) + 1; seen.set(base, n);
     const page = region === 'frame' || region === 'peek';
-    out.push({ key: base + '#' + n, region, family: getComputedStyle(el).fontFamily, text: page ? direct.slice(0, 30) : null });
+    const cs = getComputedStyle(el);
+    out.push({ key: base + '#' + n, region, family: cs.fontFamily, size: parseFloat(cs.fontSize), lh: cs.lineHeight, text: page ? direct.slice(0, 30) : null });
   }
   return out;
 })(%s, %s)"""
@@ -255,8 +262,103 @@ def compare(style, scenario, settings, base, after, ref):
             "ok_unchanged": same_ok, "failures": fails}
 
 
+def classify_sizes(bases):
+    """key -> 'rel' | 'fixed' | 'ambiguous' from the default/serif/mono baselines (serif/default ~ 17/16, mono/default ~ 15/16)."""
+    d, se, mo = ({e["key"]: e for e in bases[s]} for s in ("default", "serif", "mono"))
+    out = {}
+    for k, e in d.items():
+        if k not in se or k not in mo:
+            continue
+        a, b, c3 = e["size"], se[k]["size"], mo[k]["size"]
+        if abs(b / a - 17 / 16) <= 0.01 * 17 / 16 and abs(c3 / a - 15 / 16) <= 0.01 * 15 / 16:
+            out[k] = "rel"
+        elif a == b == c3:
+            out[k] = "fixed"
+        else:
+            out[k] = "ambiguous"
+    return out
+
+
+def compare_size(style, label, base, after, classes):
+    """Container-relative elements scale by U/N (code elements additionally by 100/85); everything else is unchanged."""
+    a = {e["key"]: e for e in after}
+    u = SIZE_SCENARIO["slots"][style]["size"]
+    n = NOTION_PX[style]
+    fails, ok, ambiguous = [], 0, []
+    for e in base:
+        got = a.get(e["key"])
+        if got is None:
+            continue
+        cls = classes.get(e["key"]) if e["region"] in PAGE_REGIONS else "ui"
+        if cls == "ambiguous" or (cls is None and e["region"] in PAGE_REGIONS):
+            ambiguous.append({"key": e["key"], "region": e["region"], "text": e["text"], "before": e["size"], "after": got["size"]})
+            continue
+        want = e["size"]
+        if cls == "rel":
+            want = e["size"] * u / n
+            if CODE_SIG in e["family"].split(",")[0]:
+                want *= 100 / 85
+        if abs(got["size"] - want) <= SIZE_TOL:
+            ok += 1
+        else:
+            fails.append({"kind": "size", "class": cls, "region": e["region"], "key": e["key"], "text": e["text"], "before": e["size"], "want": round(want, 2), "after": got["size"]})
+    return {"style": style, "scenario": label, "elements": len(base), "ok": ok, "ambiguous": ambiguous, "failures": fails}
+
+
+def page_px(c):
+    return c.eval("(() => { const f = %s; const p = f && f.querySelector('.notion-page-content'); return p ? parseFloat(p.style.fontSize) : null; })()" % VISIBLE_FRAME)
+
+
+def set_small_text(c, on, title):
+    """Toggle 小号文字 in the page "…" menu (test page only)."""
+    require_test_page(c, title)
+    style = page_style(c)
+    if (page_px(c) == NOTION_SMALL_PX[style]) == on:
+        return
+    close_menus(c)
+    open_actions_menu(c, "frame")
+    for _ in range(3):
+        B.click_text(c, "外观和布局")
+        sleep(1.2)
+        if B._find_text(c, "小号文字", "body", True):
+            break
+    B.click_text(c, "小号文字")
+    sleep(0.8)
+    close_menus(c)
+    sleep(0.6)
+    if (page_px(c) == NOTION_SMALL_PX[style]) != on:
+        raise RuntimeError("could not toggle 小号文字")
+
+
 def _row(b, a):
     return {"key": b["key"], "region": b["region"], "text": b["text"], "before": b["family"], "after": a["family"]}
+
+
+def size_pass(c, order, title, out):
+    """Size oracle: classify elements from the three no-settings baselines, then run the size scenario (normal and small text)."""
+    results, dump = [], {}
+    bases = {}
+    for style in order:
+        set_page_style(c, style, title=title)
+        set_storage(c, None)
+        bases[style] = census(c)
+    classes = classify_sizes(bases)
+    for small in (False, True):
+        label = "size-small" if small else "size"
+        set_small_text(c, small, title)
+        for style in order:
+            set_page_style(c, style, title=title)
+            set_storage(c, None)
+            base = census(c)
+            set_storage(c, SIZE_SCENARIO)
+            sleep(0.3)
+            after = census(c)
+            results.append(compare_size(style, label, base, after, classes))
+            dump[f"{label}:{style}"] = {"base": base, "after": after}
+        set_small_text(c, False, title)
+    set_storage(c, None)
+    (out / "census-size.json").write_text(json.dumps({"classes": classes, "census": dump}, ensure_ascii=False), encoding="utf-8")
+    return results
 
 
 def latency(c, title):
@@ -288,7 +390,7 @@ def main():
     require_test_page(c, title)
     original = c.eval_isolated("chrome.storage.local.get('settings').then(r => r.settings || null)")
     start_style = page_style(c)
-    results, lat, meta = [], None, {"target": target["url"], "start_style": start_style}
+    results, size_results, lat, meta = [], [], None, {"target": target["url"], "start_style": start_style}
 
     def run_state(style, state, scenarios, only=None, surface_style=None):
         set_storage(c, None)
@@ -323,12 +425,14 @@ def main():
                 set_page_style(c, style, surface="peek")
                 run_state(style, "peek", ["a_all"], only=["peek", "overlay"])
             close_peek(c)
+        size_results = size_pass(c, order, title, out)
         lat = latency(c, title)
     finally:
         try:
             close_menus(c)
             close_peek(c)
             set_storage(c, original)
+            set_small_text(c, False, title)
             if start_style:
                 set_page_style(c, start_style, title=title)
             switch_view(c, "表格")
@@ -338,7 +442,7 @@ def main():
             set_storage(c, None)
 
     meta["latency_ms"] = lat
-    report = {**meta, "results": results}
+    report = {**meta, "results": results, "size_results": size_results}
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     lines = [f"target: {target['url']}", f"live-update latency (ms, 3 runs): {lat}"]
     bad = 0
@@ -348,6 +452,14 @@ def main():
                      f"changed={r['ok_changed']}/{r['expected_changed']} unchanged={r['ok_unchanged']} failures={len(r['failures'])}")
         for f in r["failures"][:12]:
             lines.append(f"    {f['kind']} {f['region']} {f['key'][:90]} {f['text']!r}\n      {f['before'][:50]} -> {f['after'][:50]}")
+    for r in size_results:
+        bad += bool(r["failures"])
+        lines.append(f"{'PASS' if not r['failures'] else 'FAIL'} [{r['style']}] {r['scenario']}: elements={r['elements']} ok={r['ok']} "
+                     f"ambiguous={len(r['ambiguous'])} failures={len(r['failures'])}")
+        for f in r["failures"][:12]:
+            lines.append(f"    {f['kind']} {f['class']} {f['region']} {f['key'][:90]} {f['text']!r}: {f['before']} -> {f['after']} (want {f['want']})")
+        for f in r["ambiguous"][:5]:
+            lines.append(f"    ambiguous {f['region']} {f['key'][:80]} {f['text']!r}: {f['before']} -> {f['after']}")
     ok = not bad and lat and all(x is not None and x < 1000 for x in lat)
     lines.append("RESULT: " + ("PASS" if ok else "FAIL"))
     (out / "summary.txt").write_text("\n".join(lines), encoding="utf-8")

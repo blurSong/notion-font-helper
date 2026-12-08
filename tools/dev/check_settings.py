@@ -98,7 +98,7 @@ def main():
         c.click_selector(".card:nth-child(2) .card-foot button")
         sleep(0.6)
         st = storage_get(c, "settings")
-        check("恢复 Notion 默认 clears slot", st["slots"]["serif"] == {"latin": "", "cjk": ""} and c.eval("document.getElementById('serif-cjk').value") == "", st)
+        check("恢复 Notion 默认 clears slot", st["slots"]["serif"] == {"latin": "", "cjk": "", "size": None} and c.eval("document.getElementById('serif-cjk').value") == "", st)
 
         c.click_selector("#enabled")
         sleep(0.6)
@@ -120,7 +120,7 @@ def main():
         c.click_selector("#import")
         sleep(0.6)
         st = storage_get(c, "settings")
-        check("valid import normalized + saved", st["slots"]["mono"] == {"latin": "Imported Font", "cjk": "X"} and "junk" not in st and st["slots"]["default"]["latin"] == "", st)
+        check("valid import normalized + saved", st["slots"]["mono"] == {"latin": "Imported Font", "cjk": "X", "size": None} and "junk" not in st and st["slots"]["default"]["latin"] == "", st)
         check("import reflected in fields", c.eval("document.getElementById('mono-latin').value") == "Imported Font")
         c.eval("document.getElementById('io').value = '{bad json'")
         c.click_selector("#import")
