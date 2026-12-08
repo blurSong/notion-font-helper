@@ -81,7 +81,11 @@ def cmd_launch(a):
         print(f"找不到 {EXE}", file=sys.stderr)
         return 1
     prev = u32.GetForegroundWindow()
-    subprocess.Popen([str(EXE), f"--remote-debugging-port={a.port}"], close_fds=True,
+    flags = [f"--remote-debugging-port={a.port}"]
+    if a.keep_visible:
+        flags += ["--disable-features=CalculateNativeWinOcclusion", "--disable-renderer-backgrounding",
+                  "--disable-background-timer-throttling"]
+    subprocess.Popen([str(EXE), *flags], close_fds=True,
                      creationflags=0x00000008 | 0x00000200)  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     end = time.time() + 90
     seen = set()
@@ -109,6 +113,14 @@ def cmd_launch(a):
         if prev:
             u32.SetForegroundWindow(prev)
     print(f"Notion 已启动，调试端口 {a.port}。")
+    return 0
+
+
+def cmd_bottom(a):
+    hs = notion_windows()
+    for h in hs:
+        send_to_bottom(h)
+    print(f"已将 {len(hs)} 个 Notion 窗口置于底层（不激活）。")
     return 0
 
 
@@ -148,7 +160,9 @@ def main():
     l = sub.add_parser("launch")
     l.add_argument("--foreground", action="store_true")
     l.set_defaults(fn=cmd_launch)
+    l.add_argument("--keep-visible", action="store_true", help="disable occlusion/background throttling")
     sub.add_parser("close").set_defaults(fn=cmd_close)
+    sub.add_parser("bottom").set_defaults(fn=cmd_bottom)
     sub.add_parser("status").set_defaults(fn=cmd_status)
     a = p.parse_args()
     return a.fn(a)

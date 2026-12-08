@@ -41,3 +41,15 @@ py -3 tools\nfh.py status | install [--dev-link] [--debug-menu] | uninstall | de
 - Always close the debug port at the end of a session (`notion_debug.py close`).
 - Never commit `research/`.
 - User-facing text is zh-CN; code identifiers and this file are English.
+
+## Live-testing notes
+
+- Extension ID (dev-link install): `pcgbealjblolhdgcfiehnndfomhdglop`. Settings window is `chrome-extension://<id>/settings/settings.html`; only the user can reopen it from Alt > 视图 > Extensions after a Notion restart.
+- Content scripts are cached at load: `fonts.js`/`content.js` changes need a Notion restart. Iterate selectors by injecting CSS into the main world, then restart once.
+- Test page: private page "Notion Font Helper 测试页" (all block types, inline database with table/board/gallery/list views, row with body for side peek). `tools/dev/verify.py` aborts unless the visible frame's title equals `--page-title`.
+- Window visibility: launch with `notion_debug.py launch --keep-visible`. Without it a bottomed window goes `visibilityState=hidden`: timers throttle and Notion stops rendering off-screen blocks (census shrinks, latency probes fail). With the flag the window stays visible at the bottom; `notion_debug.py bottom` re-pushes it without activating.
+- Notion has virtual tabs inside one page target: hidden tabs keep their `.notion-frame`/`.notion-topbar` under `[aria-hidden=true]`; always scope to the visible one. Long pages virtualize blocks, so the census scrolls.
+- Page style menu: 操作 > 外观和布局 > 默认/衬线体/等宽体. Clicking an already-selected DB view tab opens its options menu.
+- Scripts: `verify.py` (oracle: 3 styles x scenarios a_all/b_code/c_serif/d_disabled, DB views, "…" menu, side peek, update latency), `check_settings.py` (settings window), `perf.py`, `shots.py` (frame-clipped real-font screenshots), `blocks.py`/`paste.py` (build test page).
+- Selector rationale (validated, all PASS): page-font elements carry or inherit `Lyon-Text`/`iawriter-mono` from `.notion-page-content`, titles/headings carry the page stack in `.notion-page-block`/`h*`; default pages are `.notion-page-content` without those signatures and without `Comic Sans MS` (comic stack also contains `Segoe UI Variable`). UI with inline sans (`.notion-page-controls`, topbar) is not matched.
+- Untested: presentation mode, page hover previews of default-style pages (indistinguishable from UI sans).

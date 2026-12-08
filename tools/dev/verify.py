@@ -1,12 +1,18 @@
-"""Font oracle census against a live Notion page (first version; refined live).
+"""Font oracle census against the live test page.
 
-Run with the .venv python while Notion is up with the debug port:
-  .venv\\Scripts\\python.exe tools\\dev\\verify.py [--port 9333] [--no-switch]
+  .venv\\Scripts\\python.exe tools\\dev\\verify.py [--port 9333] [--page-title "Notion Font Helper 测试页"] [--quick]
 
-1. Baseline (extension disabled) census for each page style (default, serif, mono).
-2. Distinct test fonts in all four slots, census again.
-3. Compare: only elements that the baseline renders in a slot's Notion stack may change; UI never changes.
-Output: test-artifacts/<timestamp>/report.json + summary.txt (+ screenshots).
+The test page must be open in the visible Notion tab. For every page style (默认/衬线/等宽) the script takes a
+baseline census (no settings), then census runs for four scenarios:
+  a_all       all four slots set to fake names
+  b_code      only code
+  c_serif     only serif
+  d_disabled  enabled:false with all slots set (must equal baseline)
+plus a live-update latency probe (e). An element must change iff Notion renders it in the page font of the
+reference style (serif stack in the serif baseline, for default pages too) or in the code stack, and its slot is set;
+everything else (all UI regions) must stay identical. Extra states: database views, side peek, the page "…" menu.
+Settings and page styles are always restored. Text is only recorded for page surfaces (test page / its peek);
+UI regions record fonts only. Output: test-artifacts/<timestamp>/{report.json,summary.txt}.
 """
 import argparse
 import json
@@ -15,170 +21,334 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import blocks as B  # noqa: E402
 import cdp  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 STYLES = ["default", "serif", "mono"]
-STYLE_LABEL = {"default": "默认", "serif": "衬线", "mono": "等宽"}
-SIGNATURE = {"default": "Segoe UI Variable", "serif": "Lyon-Text", "mono": "iawriter-mono", "code": "SFMono-Regular"}
-TEST_SLOTS = {s: {"latin": f"NFH {s} Latin", "cjk": f"NFH {s} CJK"} for s in ["default", "serif", "mono", "code"]}
-TEST_SETTINGS = {"schemaVersion": 1, "enabled": True, "slots": TEST_SLOTS}
-OFF_SETTINGS = {"schemaVersion": 1, "enabled": False, "slots": TEST_SLOTS}
+STYLE_LABEL = {"default": "默认", "serif": "衬线体", "mono": "等宽体"}
+SLOTS = ["default", "serif", "mono", "code"]
+PAGE_SIG = {"serif": "Lyon-Text", "mono": "iawriter-mono"}
+CODE_SIG = "SFMono-Regular"
+PAGE_REGIONS = ("frame", "peek")
+VIEWS = ["表格", "看板", "画廊", "列表"]
 
-# Regions in precedence order; page surfaces are 'frame' and 'peek'. The tab-bar selector is a guess.
+
+def settings_with(**slots):
+    return {"schemaVersion": 1, "enabled": True,
+            "slots": {s: ({"latin": f"NFH {s} Latin", "cjk": f"NFH {s} CJK"} if s in slots else {"latin": "", "cjk": ""}) for s in SLOTS}}
+
+
+ALL = settings_with(**{s: 1 for s in SLOTS})
+SCENARIOS = {
+    "a_all": ALL,
+    "b_code": settings_with(code=1),
+    "c_serif": settings_with(serif=1),
+    "d_disabled": {**ALL, "enabled": False},
+}
+
+# Regions in precedence order. UI regions are never read for text. Hidden tabs (aria-hidden roots) are skipped.
 REGIONS = [("peek", ".notion-peek-renderer"), ("overlay", ".notion-overlay-container"),
            ("sidebar", ".notion-sidebar-container"), ("topbar", ".notion-topbar"),
-           ("tabbar", "[class*='tab-bar' i], [class*='tabbar' i]"), ("frame", ".notion-frame")]
+           ("frame", ".notion-frame"), ("tabbar", "[role=tab]")]
 
-CENSUS_JS = """(regions => {
+CENSUS_JS = """((regions, only) => {
   const out = [], seen = new Map();
+  const hidden = [...document.querySelectorAll('[aria-hidden=true]')].filter(h => h.matches('.notion-frame,.notion-peek-renderer,.notion-topbar') || h.querySelector('.notion-frame,.notion-peek-renderer,.notion-topbar'));
   const regionOf = el => { for (const [n, s] of regions) if (el.closest(s)) return n; return 'other'; };
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
   for (let el = w.currentNode; el; el = w.nextNode()) {
-    if (!el.tagName || ['SCRIPT','STYLE','NOSCRIPT'].includes(el.tagName)) continue;
+    if (!el.tagName || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'svg'].includes(el.tagName)) continue;
     let direct = '';
     for (const n of el.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) { direct = n.nodeValue.trim(); break; }
     if (!direct) continue;
+    if (hidden.some(h => h.contains(el))) continue;
     const region = regionOf(el);
+    if (only && !only.includes(region)) continue;
     const parts = []; let root = null;
-    for (let e = el; e && e !== document.body; e = e.parentElement) {
+    for (let e = el; e && e !== document.body && parts.length < 9; e = e.parentElement) {
       parts.push(e.tagName.toLowerCase() + (typeof e.className === 'string' && e.classList[0] ? '.' + e.classList[0] : ''));
       if (e.dataset && e.dataset.blockId) { root = e.dataset.blockId; break; }
     }
     const base = (root || region) + '|' + parts.join('<');
     const n = (seen.get(base) || 0) + 1; seen.set(base, n);
-    out.push({ key: base + '#' + n, region, family: getComputedStyle(el).fontFamily, text: direct.slice(0, 30) });
+    const page = region === 'frame' || region === 'peek';
+    out.push({ key: base + '#' + n, region, family: getComputedStyle(el).fontFamily, text: page ? direct.slice(0, 30) : null });
   }
   return out;
-})(%s)"""
+})(%s, %s)"""
 
-STYLE_JS = """(() => { const p = document.querySelector('.notion-peek-renderer .notion-page-content, .notion-frame .notion-page-content');
-  const f = p ? (p.style.fontFamily || '') : null; return f === null ? null : f.includes('Lyon-Text') ? 'serif' : f.includes('iawriter-mono') ? 'mono' : 'default'; })()"""
-
-CLICK_TEXT_JS = """(t => { const c = [...document.querySelectorAll('[role=menuitem],[role=button],div,span')]
-  .filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim() === t))
-  .filter(e => e.getBoundingClientRect().width > 0);
-  if (!c.length) return null; const r = c[0].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })(%s)"""
+VISIBLE_FRAME = "[...document.querySelectorAll('.notion-frame')].find(f => !f.closest('[aria-hidden=true]'))"
+VISIBLE_PEEK = "[...document.querySelectorAll('.notion-peek-renderer')].find(f => !f.closest('[aria-hidden=true]') && f.getBoundingClientRect().width > 0 && f.getBoundingClientRect().x < innerWidth)"
 
 
-def census(c):
-    return c.eval(CENSUS_JS % json.dumps(REGIONS))
+def sleep(s):
+    time.sleep(s)
 
 
-def current_style(c):
-    return c.eval(STYLE_JS)
+SCROLL_JS = """((_, y) => { const r = %s; const s = r && (r.matches('.notion-scroller') ? r : r.querySelector('.notion-scroller'));
+  if (!s) return null; if (y === null) return [s.scrollTop, s.scrollHeight, s.clientHeight]; s.scrollTop = y; return s.scrollTop; })"""
 
 
-def set_storage(c, key, value):
-    c.eval_isolated(f"chrome.storage.local.set({{{key}: {json.dumps(value)}}})")
-    time.sleep(0.6)
+def census(c, only=None):
+    """Census while scrolling the visible page surfaces top to bottom (Notion virtualizes long pages); union by key."""
+    seen = {}
+    surfaces = [VISIBLE_FRAME] + ([VISIBLE_PEEK] if c.eval("!!(%s)" % VISIBLE_PEEK) else [])
+    for surf in surfaces:
+        js = SCROLL_JS % surf
+        info = c.eval(js + "(0, null)")
+        positions = [0]
+        if info:
+            top, height, view = info
+            positions = list(range(0, max(int(height - view), 0) + 1, max(int(view * 0.6), 100)))
+            if positions[-1] < height - view:
+                positions.append(int(height - view))
+        for y in positions:
+            if info:
+                c.eval(js + f"(0, {y})")
+                sleep(0.25)
+            for e in c.eval(CENSUS_JS % (json.dumps(REGIONS), json.dumps(only))):
+                seen.setdefault(e["key"], e)
+        if info:
+            c.eval(js + "(0, 0)")
+    return list(seen.values())
 
 
-def set_page_style(c, style):
-    if current_style(c) == style:
-        return
-    c.click_selector(".notion-topbar-more-button")
-    time.sleep(0.5)
-    pt = c.eval(CLICK_TEXT_JS % json.dumps(STYLE_LABEL[style]))
+def page_title(c):
+    return c.eval("(() => { const f = %s; const h = f && f.querySelector('h1'); return h ? h.textContent : null; })()" % VISIBLE_FRAME)
+
+
+def require_test_page(c, title):
+    got = page_title(c)
+    if got != title:
+        raise SystemExit(f"aborting: active page title is not {title!r}")
+
+
+def set_storage(c, settings):
+    if settings is None:
+        c.eval_isolated("chrome.storage.local.remove('settings')")
+    else:
+        c.eval_isolated("chrome.storage.local.set({settings: %s})" % json.dumps(settings))
+    sleep(0.5)
+
+
+def page_style(c, surface="frame"):
+    root = VISIBLE_FRAME if surface == "frame" else VISIBLE_PEEK
+    return c.eval("(() => { const s = %s; const p = s && s.querySelector('.notion-page-content'); if (!p) return null;"
+                  " const f = p.style.fontFamily || ''; return f.includes('Lyon-Text') ? 'serif' : f.includes('iawriter-mono') ? 'mono' : 'default'; })()" % root)
+
+
+def open_actions_menu(c, surface):
+    if surface == "frame":
+        sel = "[...document.querySelectorAll('[aria-label=\"操作\"]')].find(e => !e.closest('[aria-hidden=true]'))"
+    else:
+        sel = "[...(%s).querySelectorAll('[aria-label=\"操作\"]')][0]" % VISIBLE_PEEK
+    pt = c.eval("(() => { const b = %s; if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()" % sel)
     if not pt:
-        raise RuntimeError(f"style option {STYLE_LABEL[style]} not found in the page menu")
+        raise RuntimeError("actions button not found for " + surface)
     c.mouse(*pt)
-    time.sleep(0.5)
-    c.key("Escape", "Escape", 27)
-    time.sleep(0.8)
-    if current_style(c) != style:
-        raise RuntimeError(f"could not switch page style to {style}")
+    sleep(0.8)
 
 
-def expected_changes(style, base, serif_base):
-    """key -> slot expected to be applied."""
-    exp = {}
-    for e in base:
-        fam = e["family"]
-        if e["region"] not in ("frame", "peek"):
-            continue
-        if SIGNATURE["code"] in fam.split(",")[0]:
-            exp[e["key"]] = "code"
-    ref = serif_base if style == "default" else base
-    sig = SIGNATURE["serif"] if style == "default" else SIGNATURE[style]
-    for e in ref:
-        if e["region"] in ("frame", "peek") and sig in e["family"].split(",")[0]:
-            exp.setdefault(e["key"], style)
-    return exp
+def close_menus(c):
+    for _ in range(3):
+        if not c.eval("!!document.querySelector('.notion-overlay-container [role=dialog],.notion-overlay-container [role=menu]')"):
+            break
+        c.key("Escape", "Escape", 27)
+        sleep(0.4)
 
 
-def compare(style, base, after, serif_base):
-    exp = expected_changes(style, base, serif_base)
+def set_page_style(c, style, surface="frame", title=None):
+    if title and surface == "frame":
+        require_test_page(c, title)
+    if page_style(c, surface) == style:
+        return
+    close_menus(c)
+    open_actions_menu(c, surface)
+    for _ in range(3):
+        B.click_text(c, "外观和布局")
+        sleep(1.2)
+        if B._find_text(c, STYLE_LABEL[style], "body", True):
+            break
+    B.click_text(c, STYLE_LABEL[style])
+    sleep(0.8)
+    close_menus(c)
+    sleep(0.6)
+    if page_style(c, surface) != style:
+        raise RuntimeError(f"could not switch {surface} style to {style}")
+
+
+def scroll_db_into_view(c):
+    c.eval("(() => { const f = %s; f.querySelector('.notion-collection_view-block').scrollIntoView({block: 'center'}); })()" % VISIBLE_FRAME)
+    sleep(1.0)
+
+
+def switch_view(c, name):
+    scroll_db_into_view(c)
+    if c.eval("[...document.querySelectorAll('.notion-collection_view-block [role=tab]')].some(t => t.textContent.trim() === %s && t.getAttribute('aria-selected') === 'true')" % json.dumps(name)):
+        return
+    B.click_text(c, name, scope=".notion-collection_view-block")
+    sleep(1.2)
+
+
+def open_peek(c):
+    switch_view(c, "表格")
+    find = ("(() => { const f = %s; const e = [...f.querySelectorAll('.notion-collection_view-block *')].find(e => e.children.length === 0 && e.textContent.trim().startsWith('条目一'));"
+            " const r = e.getBoundingClientRect(); return [r.x + 40, r.y + r.height / 2]; })()" % VISIBLE_FRAME)
+    for dx in (0, 6, 12, 18, 24, 30):
+        if dx:
+            c.key("Escape", "Escape", 27)
+            sleep(0.3)
+        pt = c.eval(find)
+        c.call("Input.dispatchMouseEvent", type="mouseMoved", x=pt[0] + dx, y=pt[1])
+        sleep(0.7)
+        if B._find_text(c, "打开", "body", True):
+            break
+    B.click_text(c, "打开")
+    sleep(2)
+    if not c.eval("!!(%s)" % VISIBLE_PEEK):
+        raise RuntimeError("peek did not open")
+
+
+def close_peek(c):
+    if c.eval("!!(%s)" % VISIBLE_PEEK):
+        pt = c.eval("(() => { const p = %s; const r = p.getBoundingClientRect(); return [r.x + 22, r.y + 21]; })()" % VISIBLE_PEEK)
+        c.mouse(*pt)
+        sleep(1.2)
+
+
+def slot_for(e, style, ref_by_key):
+    """Slot the element must get under the oracle, or None."""
+    if e["region"] not in PAGE_REGIONS:
+        return None
+    first = e["family"].split(",")[0]
+    if CODE_SIG in first:
+        return "code"
+    if style in PAGE_SIG:
+        return style if PAGE_SIG[style] in first else None
+    r = ref_by_key.get(e["key"])
+    return style if r and PAGE_SIG["serif"] in r["family"].split(",")[0] else None
+
+
+def compare(style, scenario, settings, base, after, ref):
+    ref_by_key = {e["key"]: e for e in ref}
     a = {e["key"]: e for e in after}
-    fails, ok_changed, ok_same = [], 0, 0
+    on = settings["enabled"]
+    fails, changed_ok, same_ok, expect = [], 0, 0, 0
     for e in base:
         got = a.get(e["key"])
         if got is None:
             continue
-        slot = exp.get(e["key"])
-        if slot:
-            if f'NFH {slot} Latin' in got["family"]:
-                ok_changed += 1
+        slot = slot_for(e, style, ref_by_key)
+        want = slot if on and slot and settings["slots"][slot]["latin"] else None
+        if want:
+            expect += 1
+            if got["family"].split(",")[0].strip() == f'"NFH {want} Latin"':
+                changed_ok += 1
             else:
-                fails.append({"kind": "not-applied", "slot": slot, **_row(e, got)})
+                fails.append({"kind": "not-applied", "slot": want, **_row(e, got)})
         elif got["family"] == e["family"]:
-            ok_same += 1
+            same_ok += 1
         else:
             fails.append({"kind": "unexpected-change", **_row(e, got)})
-    missing = [k for k in exp if k not in a]
-    return {"style": style, "elements": len(base), "expected_changed": len(exp), "ok_changed": ok_changed,
-            "ok_unchanged": ok_same, "missing_after": missing, "failures": fails}
+    return {"style": style, "scenario": scenario, "elements": len(base), "expected_changed": expect, "ok_changed": changed_ok,
+            "ok_unchanged": same_ok, "failures": fails}
 
 
 def _row(b, a):
     return {"key": b["key"], "region": b["region"], "text": b["text"], "before": b["family"], "after": a["family"]}
 
 
+def latency(c, title):
+    require_test_page(c, title)
+    probe = "document.querySelector('.notion-frame:not([aria-hidden=true] .notion-frame) .notion-page-block h1, .notion-page-block h1')"
+    set_storage(c, None)
+    out = []
+    for i in range(3):
+        c.eval("window.__nfh_t = null; (() => { const p = %s; const iv = setInterval(() => { if (getComputedStyle(p).fontFamily.includes('NFH')) { window.__nfh_t = performance.timeOrigin + performance.now(); clearInterval(iv); } }, 2); })()" % probe)
+        t0 = c.eval_isolated("(async () => { const t = performance.timeOrigin + performance.now(); await chrome.storage.local.set({settings: %s}); return t; })()" % json.dumps(settings_with(default=1, serif=1, mono=1)))
+        sleep(0.6)
+        t1 = c.eval("window.__nfh_t")
+        out.append(None if t1 is None else round(t1 - t0, 1))
+        set_storage(c, None)
+    return out
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--port", type=int, default=cdp.PORT)
-    p.add_argument("--no-switch", action="store_true", help="only census the current page style")
+    p.add_argument("--page-title", default="Notion Font Helper 测试页")
+    p.add_argument("--quick", action="store_true", help="page surface only: skip views, peek and menu states")
     a = p.parse_args()
+    title = a.page_title
 
     out = ROOT / "test-artifacts" / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True)
     c, target = cdp.active_page(a.port)
+    require_test_page(c, title)
     original = c.eval_isolated("chrome.storage.local.get('settings').then(r => r.settings || null)")
-    start_style = current_style(c)
-    if start_style is None:
-        raise SystemExit("no .notion-page-content found; open a page first")
-    styles = [start_style] if a.no_switch else STYLES
-    base, after = {}, {}
-    try:
-        set_storage(c, "settings", OFF_SETTINGS)
-        for s in styles:
-            set_page_style(c, s)
-            base[s] = census(c)
-            c.screenshot(str(out / f"base-{s}.png"))
-        set_storage(c, "settings", TEST_SETTINGS)
-        for s in styles:
-            set_page_style(c, s)
-            after[s] = census(c)
-            c.screenshot(str(out / f"after-{s}.png"))
-    finally:
-        set_storage(c, "settings", original) if original else c.eval_isolated("chrome.storage.local.remove('settings')")
-        if not a.no_switch and start_style:
-            set_page_style(c, start_style)
+    start_style = page_style(c)
+    results, lat, meta = [], None, {"target": target["url"], "start_style": start_style}
 
-    serif_base = base.get("serif", [])
-    results = [compare(s, base[s], after[s], serif_base) for s in styles]
-    ui_fail = [f for r in results for f in r["failures"] if f["region"] not in ("frame", "peek")]
-    report = {"target": target["url"], "start_style": start_style, "results": results,
-              "regions": {s: sorted({e["region"] for e in base[s]}) for s in styles}}
+    def run_state(style, state, scenarios, only=None, surface_style=None):
+        set_storage(c, None)
+        base = census(c, only)
+        ref = REF.get(state, base)
+        if style == "serif":
+            REF[state] = base
+        for name in scenarios:
+            set_storage(c, SCENARIOS[name])
+            sleep(0.3)
+            after = census(c, only)
+            r = compare(surface_style or style, f"{state}:{name}", SCENARIOS[name], base, after, ref)
+            results.append(r)
+
+    REF = {}
+    try:
+        order = ["serif", "default", "mono"]
+        for style in order:
+            set_page_style(c, style, title=title)
+            run_state(style, "page", list(SCENARIOS), only=list(PAGE_REGIONS) + ["sidebar", "topbar", "tabbar", "overlay", "other"])
+            if not a.quick:
+                for v in VIEWS[1:]:
+                    switch_view(c, v)
+                    run_state(style, f"view-{v}", ["a_all"])
+                switch_view(c, "表格")
+                open_actions_menu(c, "frame")
+                run_state(style, "menu", ["a_all"])
+                close_menus(c)
+        if not a.quick:
+            open_peek(c)
+            for style in order:
+                set_page_style(c, style, surface="peek")
+                run_state(style, "peek", ["a_all"], only=["peek", "overlay"])
+            close_peek(c)
+        lat = latency(c, title)
+    finally:
+        try:
+            close_menus(c)
+            close_peek(c)
+            set_storage(c, original)
+            if start_style:
+                set_page_style(c, start_style, title=title)
+            switch_view(c, "表格")
+        except Exception as e:  # noqa: BLE001
+            print("restore warning:", e)
+        if original is None:
+            set_storage(c, None)
+
+    meta["latency_ms"] = lat
+    report = {**meta, "results": results}
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
-    lines = [f"target: {target['url']}"]
+    lines = [f"target: {target['url']}", f"live-update latency (ms, 3 runs): {lat}"]
+    bad = 0
     for r in results:
-        lines.append(f"[{r['style']}] elements={r['elements']} changed ok={r['ok_changed']}/{r['expected_changed']} "
-                     f"unchanged ok={r['ok_unchanged']} failures={len(r['failures'])} missing={len(r['missing_after'])}")
-        for f in r["failures"][:15]:
-            lines.append(f"    {f['kind']} {f['region']} {f['key']} {f['text']!r}\n      {f['before'][:60]} -> {f['after'][:60]}")
-    lines.append(f"UI-region failures: {len(ui_fail)}")
-    ok = not ui_fail and all(not r["failures"] for r in results)
+        bad += bool(r["failures"])
+        lines.append(f"{'PASS' if not r['failures'] else 'FAIL'} [{r['style']}] {r['scenario']}: elements={r['elements']} "
+                     f"changed={r['ok_changed']}/{r['expected_changed']} unchanged={r['ok_unchanged']} failures={len(r['failures'])}")
+        for f in r["failures"][:12]:
+            lines.append(f"    {f['kind']} {f['region']} {f['key'][:90]} {f['text']!r}\n      {f['before'][:50]} -> {f['after'][:50]}")
+    ok = not bad and lat and all(x is not None and x < 1000 for x in lat)
     lines.append("RESULT: " + ("PASS" if ok else "FAIL"))
     (out / "summary.txt").write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines))
