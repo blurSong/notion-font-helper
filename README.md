@@ -78,6 +78,8 @@ After quitting Notion, run `py -3 tools\nfh.py install` again to install the lat
 py -3 tools\nfh.py status
 ```
 
+Updates to Notion itself normally need no reinstall: the extension, its switches and your settings are stored in Notion's data folder (`%APPDATA%\Notion`), which Notion updates do not clear. If something stops working after Notion updates, see [Troubleshooting](#troubleshooting).
+
 For development, `install --dev-link` creates a directory junction to the repository's `extension\` folder, so you only need to restart Notion after editing the code.
 
 ## Uninstalling
@@ -92,10 +94,12 @@ Only this extension is removed; if the `extensions` folder becomes empty, the ex
 
 ## Troubleshooting
 
-- **No Extensions entry in the menu**: make sure Debug → Extensions Enabled is ticked and Notion has been restarted; run `status` to check both switches and the install path.
-- **Fonts do not change**: make sure "Enable Notion Font Helper" is on, the slot has a font, and the page's style matches the slot. After a Notion update the page structure may change and the selectors may need adjusting.
+- **No Extensions entry in the View menu** (for example after a Notion update): Notion only loads extensions when both of its extension switches are on. Run `py -3 tools\nfh.py status` to check them; the commands below need Notion fully quit.
+  - `isChromeExtensionsEnabled` is not `True`, or it shows `Extension: not installed`: run `install` again.
+  - `Debug -> Extensions Enabled` shows `off`: run `debug-menu on`, open Notion, press `Alt` and tick `Debug` → `Extensions Enabled`, then fully quit and restart Notion. You can then hide the Debug menu again with `debug-menu off`.
+  - It shows `cannot tell`: Notion keeps this switch encrypted in `state.blob`, so `status` cannot read it. If everything else looks fine and the entry is still missing, tick it again as in the previous step.
+- **Fonts do not change**: make sure "Enable Notion Font Helper" is on, the slot has a font, and the page's style matches the slot. If the settings window still opens but fonts suddenly stop changing, Notion has probably changed its page structure and the extension's selectors need updating; reinstalling does not help. Notion updates its page code in the background, separately from the desktop app version. Please [open an issue](https://github.com/blurSong/notion-font-helper/issues) and include the output of `status`.
 - **The font dropdown is empty**: click once in a Notion page, then go back to the settings and click "Refresh font list".
-- **The extension disappears or stops working after a Notion update**: run `install` again.
 - **Install says `Notion is running. Fully quit it from the tray icon first.`**: quit Notion fully from the tray icon and try again.
 
 ## Limitations

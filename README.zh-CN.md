@@ -78,6 +78,8 @@
 py -3 tools\nfh.py status
 ```
 
+Notion 自身更新后通常不需要重新安装：扩展、扩展开关和你的设置都保存在 Notion 的数据目录（`%APPDATA%\Notion`）里，Notion 更新不会清除它们。如果 Notion 更新后扩展出了问题，请看[故障排查](#故障排查)。
+
 开发时可用 `install --dev-link` 创建指向仓库 `extension\` 的目录联接，修改代码后重启 Notion 即可。
 
 ## 卸载
@@ -92,10 +94,12 @@ py -3 tools\nfh.py uninstall
 
 ## 故障排查
 
-- **菜单里没有 Extensions**：确认已勾选 Debug → Extensions Enabled 并重启过；运行 `status` 检查两个开关和安装路径。
-- **字体没有变化**：确认设置中「启用」已打开、槽位里填了字体，且该页面的样式与槽位对应；Notion 更新后页面结构可能变化，需要调整选择器。
+- **「视图」菜单里没有 Extensions**（比如 Notion 更新后）：Notion 只在两个扩展开关都打开时才加载扩展。运行 `py -3 tools\nfh.py status` 检查；下面的命令都要先完全退出 Notion。
+  - `isChromeExtensionsEnabled` 不是 `True`，或者显示 `Extension: not installed`：重新运行 `install`。
+  - `Debug -> Extensions Enabled` 显示 `off`：运行 `debug-menu on`，打开 Notion，按 `Alt` 后勾选 `Debug` → `Extensions Enabled`，再完全退出并重启 Notion。之后可以用 `debug-menu off` 重新隐藏 Debug 菜单。
+  - 显示 `cannot tell`：这个开关由 Notion 加密保存在 `state.blob` 里，`status` 读不出来。如果其他检查都正常，菜单里仍然没有 Extensions，就按上一条重新勾选一次。
+- **字体没有变化**：确认设置中「启用」已打开、槽位里填了字体，且该页面的样式与槽位对应。如果设置窗口还能打开，字体却突然不变了，多半是 Notion 改了页面结构，需要更新扩展的选择器，重新安装解决不了。Notion 会在后台自行更新页面代码，和桌面版的版本无关。请[提交 Issue](https://github.com/blurSong/notion-font-helper/issues)，并附上 `status` 的输出。
 - **字体下拉列表为空**：在 Notion 页面中点击一下，再回到设置点「刷新字体列表」。
-- **Notion 更新后扩展消失或失效**：重新运行 `install`。
 - **安装时提示 `Notion is running. Fully quit it from the tray icon first.`**：从托盘图标完全退出后重试。
 
 ## 限制

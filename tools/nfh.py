@@ -16,6 +16,9 @@ REPO_EXT = Path(__file__).resolve().parents[1] / "extension"
 KEEP_BACKUPS = 10
 FLAG_ENABLED = "isChromeExtensionsEnabled"
 FLAG_DEBUG = "isDebugMenuEnabled"
+SECURE_STATE = "state.blob"
+TURN_ON_HINT = ('To turn on Debug -> Extensions Enabled: run "py -3 tools\\nfh.py debug-menu on", open Notion, '
+                'press Alt and tick Debug -> Extensions Enabled, then fully quit and restart Notion.')
 
 
 class NfhError(Exception):
@@ -175,17 +178,21 @@ def cmd_status(args, nd):
     print(f"Notion running: {'yes' if notion_running() else 'no'}")
     print(f"Notion directory: {nd}")
     print(f"{FLAG_ENABLED}: {prefs.get(FLAG_ENABLED, 'not set')}")
+    allowed_off = not (nd / SECURE_STATE).exists()
+    print(f"Debug -> Extensions Enabled: {'off (state.blob not found)' if allowed_off else 'cannot tell (state.blob is encrypted)'}")
     print(f"{FLAG_DEBUG}: {prefs.get(FLAG_DEBUG, 'not set')}")
     disabled = prefs.get("disabledExtensions")
     print(f"Listed in disabledExtensions: {'yes' if isinstance(disabled, list) and EXT_NAME in disabled else 'no'}")
     repo_v = ext_version(REPO_EXT)
     if not os.path.lexists(ext):
         print(f"Extension: not installed (repo version {repo_v})")
-        return 0
-    kind = "directory junction (dev mode)" if is_junction(ext) else "copy"
-    v = ext_version(ext)
-    note = "up to date" if v == repo_v else "differs from the repo version; run install again"
-    print(f"Extension: {ext} ({kind}), installed version {v}, repo version {repo_v}, {note}")
+    else:
+        kind = "directory junction (dev mode)" if is_junction(ext) else "copy"
+        v = ext_version(ext)
+        note = "up to date" if v == repo_v else "differs from the repo version; run install again"
+        print(f"Extension: {ext} ({kind}), installed version {v}, repo version {repo_v}, {note}")
+    if allowed_off:
+        print(f"\n{TURN_ON_HINT}")
     return 0
 
 
@@ -211,6 +218,8 @@ def cmd_install(args, nd):
               "1. Open Notion and press Alt to show the menu bar\n"
               "2. Debug menu -> tick \"Extensions Enabled\"\n"
               "3. Fully quit and restart Notion")
+    elif not (nd / SECURE_STATE).exists():
+        print("\nNotion will not load the extension while Debug -> Extensions Enabled is off (state.blob not found).\n" + TURN_ON_HINT)
     else:
         print("\nTakes effect when Notion starts.")
     print("Settings: Alt -> View -> Extensions -> Notion Font Helper")

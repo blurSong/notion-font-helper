@@ -184,6 +184,38 @@ class NfhTest(unittest.TestCase):
         self.assertIn("(copy)", out)
         self.assertIn("up to date", out)
 
+    def test_status_reports_extensions_enabled(self):
+        blob = self.dir / "state.blob"
+        code, out, _ = self.cli("status")
+        self.assertEqual(code, 0)
+        self.assertIn("Debug -> Extensions Enabled: off (state.blob not found)", out)
+        self.assertIn('run "py -3 tools\\nfh.py debug-menu on"', out)
+        self.assertFalse(blob.exists())
+        blob.write_bytes(b"v10" + bytes(78))
+        code, out, _ = self.cli("status")
+        self.assertEqual(code, 0)
+        self.assertIn("Debug -> Extensions Enabled: cannot tell (state.blob is encrypted)", out)
+        self.assertNotIn("debug-menu on", out)
+        self.assertEqual(blob.read_bytes(), b"v10" + bytes(78))
+
+    def test_install_warns_when_extensions_enabled_is_off(self):
+        blob = self.dir / "state.blob"
+        code, out, _ = self.cli("install")
+        self.assertEqual(code, 0)
+        self.assertIn("Debug -> Extensions Enabled is off (state.blob not found)", out)
+        self.assertIn("debug-menu on", out)
+        self.assertNotIn("Takes effect when Notion starts.", out)
+        self.assertFalse(blob.exists())
+        blob.write_bytes(b"v10" + bytes(78))
+        code, out, _ = self.cli("install")
+        self.assertEqual(code, 0)
+        self.assertIn("Takes effect when Notion starts.", out)
+        self.assertNotIn("is off", out)
+        code, out, _ = self.cli("install", "--debug-menu")
+        self.assertEqual(code, 0)
+        self.assertIn("Next steps for a first install", out)
+        self.assertEqual(blob.read_bytes(), b"v10" + bytes(78))
+
 
 if __name__ == "__main__":
     unittest.main()
