@@ -80,7 +80,8 @@ CENSUS_JS = """((regions, only) => {
     const n = (seen.get(base) || 0) + 1; seen.set(base, n);
     const page = region === 'frame' || region === 'peek';
     const cs = getComputedStyle(el);
-    out.push({ key: base + '#' + n, region, family: cs.fontFamily, size: parseFloat(cs.fontSize), lh: cs.lineHeight, text: page ? direct.slice(0, 30) : null });
+    out.push({ key: base + '#' + n, region, family: cs.fontFamily, size: parseFloat(cs.fontSize), lh: cs.lineHeight, text: page ? direct.slice(0, 30) : null,
+      inContent: !!el.closest('.notion-page-content'), psize: el.parentElement ? parseFloat(getComputedStyle(el.parentElement).fontSize) : null });
   }
   return out;
 })(%s, %s)"""
@@ -186,7 +187,16 @@ def set_page_style(c, style, surface="frame", title=None):
 
 
 def scroll_db_into_view(c):
-    c.eval("(() => { const f = %s; f.querySelector('.notion-collection_view-block').scrollIntoView({block: 'center'}); })()" % VISIBLE_FRAME)
+    js = SCROLL_JS % VISIBLE_FRAME
+    reveal = "(() => { const f = %s; const b = f && f.querySelector('.notion-collection_view-block'); if (!b) return false; b.scrollIntoView({block: 'center'}); return true; })()" % VISIBLE_FRAME
+    y = 0
+    while not c.eval(reveal):
+        c.eval(js + f"(0, {y})")
+        sleep(0.5)
+        info = c.eval(js + "(0, null)")
+        if not info or y > info[1]:
+            raise RuntimeError("database block not found while scrolling the page")
+        y += max(int(info[2] * 0.6), 100)
     sleep(1.0)
 
 
@@ -230,7 +240,7 @@ def slot_for(e, style, ref_by_key):
         return None
     first = e["family"].split(",")[0]
     if CODE_SIG in first:
-        return "code"
+        return "code" if e.get("inContent", True) else None
     if style in PAGE_SIG:
         return style if PAGE_SIG[style] in first else None
     r = ref_by_key.get(e["key"])
@@ -293,6 +303,18 @@ def compare_size(style, label, base, after, classes, container_base, small=False
         if got is None:
             continue
         cls = classes.get(e["key"]) if e["region"] in PAGE_REGIONS else "ui"
+        if e["region"] in PAGE_REGIONS and CODE_SIG in e["family"].split(",")[0] and cls != "rel":
+            if e.get("inContent", True) and got.get("psize"):
+                want = got["psize"] * SIZE_SCENARIO["slots"]["code"]["size"] / 100
+                cls = "code-relative"
+            else:
+                want = e["size"]
+                cls = "outside-content"
+            if abs(got["size"] - want) <= SIZE_TOL:
+                ok += 1
+            else:
+                fails.append({"kind": "size", "class": cls, "region": e["region"], "key": e["key"], "text": e["text"], "before": e["size"], "want": round(want, 2), "after": got["size"]})
+            continue
         if cls == "ambiguous" or (cls is None and e["region"] in PAGE_REGIONS):
             ambiguous.append({"key": e["key"], "region": e["region"], "text": e["text"], "before": e["size"], "after": got["size"]})
             continue
@@ -508,11 +530,280 @@ def font_probe(c, user, faces):
     return out
 
 
+IC_PROBE = """((vars) => { const host = document.querySelector('.notion-app-inner') || document.body;
+  const out = {}; for (const [k, prop, v] of vars) { const d = document.createElement('div'); d.style.cssText = 'display:none;' + prop + ':var(' + v + ')';
+  host.appendChild(d); out[k] = getComputedStyle(d)[prop === 'color' ? 'color' : 'backgroundColor']; d.remove(); } return out; })(%s)"""
+
+IC_CENSUS = """(() => { const f = %s; if (!f) return null; const out = {inline: [], code: [], ui: []};
+  const cs = (e) => { const s = getComputedStyle(e); return [s.color, s.backgroundColor, s.paddingLeft, s.paddingRight, s.fontSize, s.fontFamily]; };
+  for (const e of f.querySelectorAll('.notion-page-content span[style*="SFMono-Regular"][style*="border-radius"]')) {
+    const b = e.closest('[data-block-id]'); const st = e.getAttribute('style');
+    out.inline.push({key: ((b && b.className.match(/notion-[a-z_0-9]+-block/)) || ['?'])[0] + '|' + e.textContent.trim(), style: st,
+      cs: cs(e), parent: getComputedStyle(e.parentElement).color, colorVar: (st.match(/(?:^|;)\\s*color:\\s*var\\((--[a-zA-Z-]+)/) || [])[1] || null,
+      bgVar: (st.match(/background:\\s*var\\((--[a-zA-Z-]+)/) || [])[1] || null}); }
+  let i = 0; for (const blk of f.querySelectorAll('.notion-code-block')) for (const e of [blk, ...blk.querySelectorAll('*')]) { if (i++ > 80) break; out.code.push({key: 'code' + i, cs: cs(e)}); }
+  i = 0; for (const root of [document.querySelector('.notion-sidebar'), document.querySelector('.notion-topbar')]) if (root) for (const e of root.querySelectorAll('*')) { if (i++ > 160) break; out.ui.push({key: 'ui' + i, cs: cs(e)}); }
+  return out; })()"""
+
+IC_SCENARIOS = {
+    "S0_defaults": {"inlineCode": {"color": "default", "background": "default"}},
+    "S1_inherit_none": {"inlineCode": {"color": "inherit", "background": "none"}},
+    "S2_blue_gray": {"inlineCode": {"color": "blue", "background": "gray"}},
+    "S3_off_blue_gray": {"enabled": False, "inlineCode": {"color": "blue", "background": "gray"}},
+}
+
+
+def ic_census(c):
+    seen = {"inline": {}, "code": {}, "ui": {}}
+    js = SCROLL_JS % VISIBLE_FRAME
+    info = c.eval(js + "(0, null)")
+    positions = [0]
+    if info:
+        top, height, view = info
+        positions = list(range(0, max(int(height - view), 0) + 1, max(int(view * 0.6), 100)))
+        if positions[-1] < height - view:
+            positions.append(int(height - view))
+    for y in positions:
+        if info:
+            c.eval(js + f"(0, {y})")
+            sleep(0.3)
+        got = c.eval(IC_CENSUS % VISIBLE_FRAME)
+        for k in seen:
+            for e in got[k]:
+                seen[k].setdefault(e["key"], e)
+    if info:
+        c.eval(js + "(0, 0)")
+    return seen
+
+
+def ic_resolved(c):
+    vars_ = [["red", "color", "--c-redTexSec"], ["blue", "color", "--c-bluTexSec"], ["gray_bg", "background-color", "--ca-graBacSecTra"],
+             ["yellow_bg", "background-color", "--ca-yelBacSecTra"], ["default_bg", "background-color", "--ca-bacIntTra"]]
+    return c.eval(IC_PROBE % json.dumps(vars_))
+
+
+def ic_px(v):
+    return float(v[:-2])
+
+
+def ic_check(scenario, base, after, res, ignore_font=False):
+    """Compare one scenario against the master-off baseline; returns a list of (key, detail) failures."""
+    fails = []
+    inline_s = scenario.get("inlineCode", {})
+    on = scenario.get("enabled", True)
+    color, bg = inline_s.get("color", "default"), inline_s.get("background", "default")
+    for key, b in base["inline"].items():
+        a = after["inline"].get(key)
+        if a is None:
+            fails.append((key, "missing in scenario"))
+            continue
+        want = list(b["cs"])
+        recolor = on and b["colorVar"] == "--c-redTexSec" and color != "default"
+        rebg = on and b["bgVar"] == "--ca-bacIntTra" and bg != "default"
+        if recolor:
+            want[0] = a["parent"] if color == "inherit" else res[color]
+        if rebg and bg == "none":
+            want[1] = "rgba(0, 0, 0, 0)"
+            want[2] = want[3] = "%gpx" % (0.25 * ic_px(a["cs"][4]))
+        elif rebg:
+            want[1] = res[bg + "_bg"]
+        got = a["cs"]
+        ok = got[0] == want[0] and got[1] == want[1] and got[4] == want[4]
+        ok = ok and abs(ic_px(got[2]) - ic_px(want[2])) <= 0.1 and abs(ic_px(got[3]) - ic_px(want[3])) <= 0.1
+        if not ok:
+            fails.append((key, f"want {want} got {got}"))
+    for group in ("code", "ui"):
+        for key, b in base[group].items():
+            a = after[group].get(key)
+            if a is not None and (a["cs"][:5] if ignore_font or group == "code" else a["cs"]) != (b["cs"][:5] if ignore_font or group == "code" else b["cs"]):
+                fails.append((f"{group}:{key}", f"{b['cs']} -> {a['cs']}"))
+    return fails
+
+
+def ic_expected_css(settings, faces):
+    import subprocess
+    import tempfile
+    node = ROOT / ".tools" / "node" / "node.exe"
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+        json.dump({"settings": settings, "faces": faces}, f)
+    src = "const F=require(process.argv[1]);const d=JSON.parse(require('fs').readFileSync(process.argv[2],'utf8'));process.stdout.write(F.buildCss(d.settings,d.faces));"
+    r = subprocess.run([str(node), "-e", src, str(ROOT / "test-artifacts" / "fonts-v070.js"), f.name], capture_output=True, text=True, encoding="utf-8", check=True)
+    return r.stdout
+
+
+def inline_code_pass(c, original, faces, out):
+    """Inline-code oracle: baseline with the master switch off, then S0..S3 (+ dark) computed-style checks."""
+    base_settings = json.loads(json.dumps(original)) if original else {"schemaVersion": 4, "enabled": True, "slots": {}}
+    results = []
+
+    def apply(extra):
+        s = json.loads(json.dumps(base_settings))
+        s.update(extra)
+        s["enabled"] = extra.get("enabled", True)
+        set_storage(c, s)
+        sleep(0.6)
+        return s
+
+    apply({"enabled": False})
+    base = ic_census(c)
+    res = ic_resolved(c)
+    plain = [b for b in base["inline"].values() if b["colorVar"] == "--c-redTexSec" and b["bgVar"] == "--ca-bacIntTra"]
+    probe_ok = bool(plain) and all(b["cs"][0] == res["red"] and b["cs"][1] == res["default_bg"] for b in plain)
+    results.append({"scenario": "baseline", "fails": [] if probe_ok else [("probe", f"resolved vars {res} do not equal plain samples")],
+                    "samples": len(base["inline"]), "info": res})
+    for name, extra in IC_SCENARIOS.items():
+        s = apply(extra)
+        after = ic_census(c)
+        fails = ic_check(s, base, after, res)
+        if name == "S0_defaults":
+            live = c.eval("(document.getElementById('notion-font-helper') || {}).textContent || ''")
+            want = ic_expected_css(s, faces)
+            if live != want:
+                i = next((k for k in range(min(len(live), len(want))) if live[k] != want[k]), min(len(live), len(want)))
+                fails.append(("css-vs-v0.7.0", f"first differing offset {i}, live {len(live)} chars, v0.7.0 {len(want)} chars"))
+        results.append({"scenario": name, "fails": fails, "samples": len(after["inline"]), "details": {k: v["cs"] for k, v in after["inline"].items()}})
+    if c.eval("!!document.querySelector('.notion-light-theme')"):
+        c.eval("document.querySelectorAll('.notion-light-theme').forEach((h) => h.classList.replace('notion-light-theme', 'notion-dark-theme'))")
+        sleep(0.8)
+        try:
+            dres = ic_resolved(c)
+            apply({"enabled": False})
+            dbase = ic_census(c)
+            for name in ("S1_inherit_none", "S2_blue_gray"):
+                s = apply(IC_SCENARIOS[name])
+                after = ic_census(c)
+                fails = ic_check(s, dbase, after, dres)
+                if name == "S2_blue_gray" and dres["gray_bg"] != "rgba(255, 255, 235, 0.1)":
+                    fails.append(("dark gray bg", dres["gray_bg"]))
+                results.append({"scenario": "dark-" + name, "fails": fails, "samples": len(after["inline"]), "info": dres})
+        finally:
+            c.eval("document.querySelectorAll('.notion-dark-theme').forEach((h) => h.classList.replace('notion-dark-theme', 'notion-light-theme'))")
+            sleep(0.5)
+    else:
+        results.append({"scenario": "dark", "fails": [], "samples": 0, "info": "skipped: no .notion-light-theme element to toggle"})
+    (out / "inline-code.json").write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+    return results
+
+
+MONO_SAMPLE_JS = """(() => { const f = %s; return [...f.querySelectorAll('.notion-page-content span[style*="SFMono-Regular"][style*="border-radius"]')]; })()"""
+CODE_BLOCK_JS = """(() => { const f = %s; const out = []; for (const b of f.querySelectorAll('.notion-code-block')) for (const e of b.querySelectorAll('*')) { if (/SFMono-Regular/.test(getComputedStyle(e).fontFamily) && [...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())) out.push(e); } return out; })()"""
+MONO_CANDIDATES = ["Consolas", "Courier New", "Lucida Console", "Cascadia Mono", "Cascadia Code"]
+
+
+def platform_families(c, expr):
+    """Platform font family names used for each element returned by expr (an array expression)."""
+    c.call("DOM.enable")
+    c.call("CSS.enable")
+    c.call("DOM.getDocument", depth=0)
+    arr = c.call("Runtime.evaluate", expression=expr, returnByValue=False)["result"]
+    props = c.call("Runtime.getProperties", objectId=arr["objectId"], ownProperties=True)["result"]
+    out = []
+    for p in props:
+        if not p["name"].isdigit():
+            continue
+        nid = c.call("DOM.requestNode", objectId=p["value"]["objectId"])["nodeId"]
+        out.append({x["familyName"] for x in c.call("CSS.getPlatformFontsForNode", nodeId=nid)["fonts"]})
+    return out
+
+
+def inline_mono_pass(c, original, faces, out):
+    """Inline-code-mono oracle: code slot font X, mono slot font Y, typography.inlineCodeMono on/off, checked with the platform fonts."""
+    have = [f for f in MONO_CANDIDATES if f in faces]
+    if len(have) < 2:
+        return [{"scenario": "mono-fonts", "fails": [("fonts", f"need two installed fonts from {MONO_CANDIDATES}, have {have}")], "samples": 0}]
+    X, Y = have[0], have[1]
+    base_settings = json.loads(json.dumps(original)) if original else {"schemaVersion": 4, "enabled": True, "slots": {}}
+    results = []
+
+    def apply(mono_slot, toggle, enabled=True, inline=None):
+        s = json.loads(json.dumps(base_settings))
+        s["enabled"] = enabled
+        s.setdefault("slots", {})
+        for k in ("default", "serif", "mono", "code"):
+            s["slots"][k] = {"latin": "", "cjk": "", "size": None}
+        s["slots"]["code"] = {"latin": X, "cjk": "", "size": None}
+        s["slots"]["mono"] = {"latin": mono_slot, "cjk": "", "size": None}
+        s["typography"] = {**s.get("typography", {}), "inlineCodeMono": toggle}
+        s["inlineCode"] = inline or {"color": "default", "background": "default"}
+        set_storage(c, s)
+        sleep(0.8)
+        return s
+
+    def sweep(fn):
+        js = SCROLL_JS % VISIBLE_FRAME
+        info = c.eval(js + "(0, null)")
+        got = {}
+        for y in range(0, max(int(info[1] - info[2]), 0) + 1, max(int(info[2] * 0.6), 100)):
+            c.eval(js + f"(0, {y})")
+            sleep(0.3)
+            got.update(fn())
+        c.eval(js + "(0, 0)")
+        return got
+
+    def fonts_now():
+        keys = c.eval("[...%s.querySelectorAll('.notion-page-content span[style*=\"SFMono-Regular\"][style*=\"border-radius\"]')].map(e => e.closest('[data-block-id]').className.match(/notion-[a-z_0-9]+-block/)[0] + '|' + e.textContent.trim())" % VISIBLE_FRAME)
+        fams = platform_families(c, MONO_SAMPLE_JS % VISIBLE_FRAME)
+        inline = {k: f for k, f in zip(keys, fams)}
+        ckeys = c.eval("[...%s.querySelectorAll('.notion-code-block *')].filter(e => /SFMono-Regular/.test(getComputedStyle(e).fontFamily) && [...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())).map((e, i) => 'code' + i)" % VISIBLE_FRAME)
+        cf = platform_families(c, CODE_BLOCK_JS % VISIBLE_FRAME)
+        return {**{"i:" + k: v for k, v in inline.items()}, **{"c:" + k: v for k, v in zip(ckeys, cf)}}
+
+    apply("", False, enabled=False)
+    ui_base = ic_census(c)["ui"]
+    mono_probe = c.eval("""(() => { const d = document.createElement('div'); d.textContent = 'inline_mono abc'; d.style.cssText = 'position:fixed;left:0;top:0;font-family:iawriter-mono, Nitti, Menlo, Courier, monospace'; document.body.appendChild(d); window.__nfhProbe = d; return true; })()""")
+    notion_mono = platform_families(c, "[window.__nfhProbe]")[0]
+    c.eval("window.__nfhProbe.remove()")
+
+    def check(name, want_inline, want_code, settings_fn, ui=True):
+        s = settings_fn()
+        got = sweep(fonts_now)
+        fails = []
+        inl = {k: v for k, v in got.items() if k.startswith("i:")}
+        cod = {k: v for k, v in got.items() if k.startswith("c:")}
+        for k, v in inl.items():
+            if not want_inline(v):
+                fails.append((k, f"platform fonts {sorted(v)}"))
+        for k, v in cod.items():
+            if not want_code(v):
+                fails.append((k, f"platform fonts {sorted(v)}"))
+        if len(inl) < 17 or not cod:
+            fails.append(("coverage", f"inline samples {len(inl)}, code-block elements {len(cod)}"))
+        if ui:
+            now = ic_census(c)["ui"]
+            diff = [k for k, b in ui_base.items() if now.get(k) and now[k]["cs"] != b["cs"]]
+            if diff:
+                fails.append(("ui", f"{len(diff)} sidebar/topbar elements changed, e.g. {diff[:3]}"))
+        results.append({"scenario": name, "fails": fails, "samples": len(inl), "info": {"code": X, "mono": Y, "notion_mono": sorted(notion_mono), "inline_fonts": sorted({f for v in inl.values() for f in v}), "code_fonts": sorted({f for v in cod.values() for f in v})}})
+        return s
+
+    check("M1 ON: inline=mono slot (%s), code block=code slot (%s)" % (Y, X), lambda v: Y in v and X not in v, lambda v: X in v and Y not in v, lambda: apply(Y, True))
+    check("M2 OFF: inline=code slot (%s)" % X, lambda v: X in v and Y not in v, lambda v: X in v and Y not in v, lambda: apply(Y, False))
+    check("M3 ON, mono empty: inline=Notion's mono stack %s" % sorted(notion_mono), lambda v: notion_mono <= v and X not in v, lambda v: X in v, lambda: apply("", True))
+    css_on = c.eval("(document.getElementById('notion-font-helper') || {}).textContent || ''")
+    if 'span[style*="SFMono-Regular"]:not(.notion-code-block *)' not in css_on:
+        results.append({"scenario": "M3 css", "fails": [("css", "inline code font rule missing from the live style")], "samples": 0})
+    base = None
+    apply("", False, enabled=False)
+    base = ic_census(c)
+    res = ic_resolved(c)
+    for name in ("S1_inherit_none", "S2_blue_gray"):
+        s = apply(Y, True, inline=IC_SCENARIOS[name]["inlineCode"])
+        after = ic_census(c)
+        results.append({"scenario": f"M4 ON + {name}", "fails": ic_check({"enabled": True, **IC_SCENARIOS[name]}, base, after, res, ignore_font=True), "samples": len(after["inline"])})
+    s = apply(Y, True, enabled=False)
+    after = ic_census(c)
+    results.append({"scenario": "M5 master OFF with toggle ON", "fails": ic_check({"enabled": False}, base, after, res), "samples": len(after["inline"])})
+    (out / "inline-mono.json").write_text(json.dumps(results, ensure_ascii=False, indent=1, default=list), encoding="utf-8")
+    return results
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--port", type=int, default=cdp.PORT)
     p.add_argument("--page-title", default="Notion Font Helper 测试页")
     p.add_argument("--quick", action="store_true", help="page surface only: skip views, peek and menu states")
+    p.add_argument("--inline-code", action="store_true", help="only run the inline-code color/background oracle (S0..S3 and dark) on the visible test page")
+    p.add_argument("--inline-mono", action="store_true", help="only run the inline-code-mono platform-font oracle on the visible test page")
     p.add_argument("--probe", action="store_true", help="only run the typography font probe (CSS.getPlatformFontsForNode) with the user's current settings")
     a = p.parse_args()
     title = a.page_title
@@ -534,7 +825,36 @@ def main():
         (out / "probe.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
         print("probe:", out)
         return 0 if res and all(r["ok"] for r in res) else 1
+    if a.inline_mono:
+        faces = c.eval_isolated("chrome.storage.local.get('fontCatalog').then(r => (r.fontCatalog && r.fontCatalog.faces) || {})")
+        try:
+            res = inline_mono_pass(c, original, faces, out)
+        finally:
+            set_storage(c, original)
+        bad = 0
+        for r in res:
+            bad += bool(r["fails"])
+            print(f"{'PASS' if not r['fails'] else 'FAIL'} inline-mono {r['scenario']}: samples={r['samples']} failures={len(r['fails'])}" + (f" fonts={r['info']}" if r.get("info") else ""))
+            for k, d in r["fails"][:12]:
+                print(f"    {k}: {d}")
+        print("artifacts:", out)
+        return 1 if bad else 0
+    if a.inline_code:
+        faces = c.eval_isolated("chrome.storage.local.get('fontCatalog').then(r => (r.fontCatalog && r.fontCatalog.faces) || {})")
+        try:
+            res = inline_code_pass(c, original, faces, out)
+        finally:
+            set_storage(c, original)
+        bad = 0
+        for r in res:
+            bad += bool(r["fails"])
+            print(f"{'PASS' if not r['fails'] else 'FAIL'} inline-code {r['scenario']}: samples={r['samples']} failures={len(r['fails'])}")
+            for k, d in r["fails"][:12]:
+                print(f"    {k}: {d}")
+        print("artifacts:", out)
+        return 1 if bad else 0
     start_style = page_style(c)
+    ic_results = []
     results, size_results, lat, meta = [], [], None, {"target": target["url"], "start_style": start_style}
 
     def run_state(style, state, scenarios, only=None, surface_style=None):
@@ -572,6 +892,9 @@ def main():
             close_peek(c)
         size_results = size_pass(c, order, title, out)
         lat = latency(c, title)
+        ic_faces = c.eval_isolated("chrome.storage.local.get('fontCatalog').then(r => (r.fontCatalog && r.fontCatalog.faces) || {})")
+        set_page_style(c, "default", title=title)
+        ic_results = inline_code_pass(c, original, ic_faces, out) + inline_mono_pass(c, original, ic_faces, out)
     finally:
         try:
             close_menus(c)
@@ -605,6 +928,11 @@ def main():
             lines.append(f"    {f['kind']} {f['class']} {f['region']} {f['key'][:90]} {f['text']!r}: {f['before']} -> {f['after']} (want {f['want']})")
         for f in r["ambiguous"][:5]:
             lines.append(f"    ambiguous {f['region']} {f['key'][:80]} {f['text']!r}: {f['before']} -> {f['after']}")
+    for r in ic_results:
+        bad += bool(r["fails"])
+        lines.append(f"{'PASS' if not r['fails'] else 'FAIL'} [inline-code] {r['scenario']}: samples={r['samples']} failures={len(r['fails'])}")
+        for k, d in r["fails"][:12]:
+            lines.append(f"    {k}: {d}")
     ok = not bad and lat and all(x is not None and x < 1000 for x in lat)
     lines.append("RESULT: " + ("PASS" if ok else "FAIL"))
     (out / "summary.txt").write_text("\n".join(lines), encoding="utf-8")

@@ -21,6 +21,7 @@ There are four font slots, following Notion's own page styles:
 
 - **The UI stays unchanged**: sidebar, top bar, tab bar, menus, comments, properties panel, search and settings are never modified.
 - A slot with both fonts empty is left untouched; there is also a master switch.
+- **Inline code colors**: Notion's red-on-gray inline code can be recolored with Notion's own palette, which follows dark mode. Inline code can also use the Mono slot's fonts.
 - Changes apply instantly, with no reload.
 - Font fallback order: Latin font → Chinese font → Notion's own fonts (which depend on Notion's language).
 
@@ -46,10 +47,16 @@ Requires Windows and Python 3.12 (`py -3`).
 
 The whole top-left row is the master switch, "Enable Notion Font Helper"; while it is off, nothing below can be changed. Pick an item on the left (Default / Serif / Mono / Code) and edit it on the right: preview, Latin font, Chinese font and size. The size field shows Notion's default value in gray; click + / − or press ↑ / ↓ to start adjusting from it. "Refresh font list" at the bottom left re-detects the installed fonts, and "About" shows the version and the GitHub address.
 
-The "Settings" page on the left currently has two "Mixed typesetting" options. They only apply to slots that have a Chinese font (hover a name to see its description):
+On the Code page, the "Inline code" row recolors inline code (code blocks are not affected). The top row of swatches sets the text color ("Default" keeps Notion's red, "Same as text" matches the surrounding text), and the bottom row sets the background ("Default" keeps Notion's light gray, "None" removes it). The colors come from Notion's own palette, so they follow dark mode. Inline code you colored yourself in Notion keeps its color, except red text: it looks exactly like the default, so it follows the setting.
+
+The "Settings" page on the left has two "Mixed typesetting" options. They only apply to slots that have a Chinese font (hover a name to see its description):
 
 - **Full-width punctuation** (off by default): the seven characters “ ” ‘ ’ — … · are drawn full-width with the Chinese font (this only makes a difference if a Latin font is also set), the same as Vim's `ambiwidth=double`. Note that Notion automatically turns typed `"`, `'`, `--` and `...` into these characters, so with this on, quotes, dashes and ellipses in English text also become full-width.
 - **Automatic font weight** (on by default): when the Chinese font lacks a requested weight, the next lighter weight is used; bold (600 and above) is never mapped below 500, so it still looks bolder than body text.
+
+Its "Style" section has one option:
+
+- **Mono font for inline code** (off by default): inline code uses the fonts from the Mono page instead of the Code page (Notion's own mono font if the Mono page is empty), while code blocks keep the Code page's fonts. For example: Geist on Default, Geist Mono on Mono and JetBrains Mono on Code. The Mono page's fonts still apply to pages whose style is Mono as well.
 
 The font dropdown lists the fonts installed on this computer. On first use, click once anywhere in a Notion page to let the extension detect them.
 
@@ -106,6 +113,7 @@ Only this extension is removed; if the `extensions` folder becomes empty, the ex
 
 - It relies on a hidden internal Notion feature and on Notion's page structure, so it may break after a Notion update.
 - Exported files (PDF, HTML, etc.) are not affected.
+- Inline code colored red in Notion cannot be told apart from the default style, so it follows the inline-code text color setting.
 - Line height is not supported yet.
 
 ## License

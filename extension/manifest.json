@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Notion Font Helper",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Custom fonts for Notion's Default, Serif and Mono page styles and code blocks, leaving the UI unchanged.",
   "icons": {
     "16": "icons/icon16.png",

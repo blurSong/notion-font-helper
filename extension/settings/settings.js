@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const GITHUB_URL = 'https://github.com/blurSong/notion-font-helper';
-  const { SLOT_IDS, notionStacks, SIZE_SPEC, DEFAULT_SETTINGS, normalizeSettings, normalizeSize, buildStacks } = NFH;
+  const { SLOT_IDS, notionStacks, SIZE_SPEC, DEFAULT_SETTINGS, DEFAULT_INLINE_CODE, PALETTE, INLINE_CODE_DEFAULTS, INLINE_COLOR_IDS, INLINE_BG_IDS, normalizeSettings, normalizeSize, buildStacks } = NFH;
   const { t, setLanguage, uiLanguage } = NFH_I18N;
 
   const ICONS = {
@@ -129,7 +129,9 @@
 
   function isSlotDefault() {
     const s = settings.slots[current];
-    return !s || (!s.latin && !s.cjk && s.size === null);
+    const ic = settings.inlineCode;
+    const inlineDefault = current !== 'code' || (ic.color === 'default' && ic.background === 'default');
+    return !s || (!s.latin && !s.cjk && s.size === null && inlineDefault);
   }
 
   function select(id) {
@@ -140,6 +142,78 @@
   }
 
   /* pane */
+  const swatchPalette = (id) => PALETTE.find((c) => c.id === id);
+
+  function colorOf(id) {
+    if (id === 'default') return INLINE_CODE_DEFAULTS.text;
+    return id === 'inherit' ? 'inherit' : swatchPalette(id).text;
+  }
+
+  function bgOf(id) {
+    if (id === 'default') return { light: INLINE_CODE_DEFAULTS.bgLight, dark: INLINE_CODE_DEFAULTS.bgDark };
+    if (id === 'none') return { light: 'none', dark: 'none' };
+    const c = swatchPalette(id);
+    return { light: c.bgLight, dark: c.bgDark };
+  }
+
+  const INLINE_GROUPS = [
+    { key: 'color', el: 'ic-color', ids: INLINE_COLOR_IDS },
+    { key: 'background', el: 'ic-bg', ids: INLINE_BG_IDS },
+  ];
+
+  function buildSwatches() {
+    for (const g of INLINE_GROUPS) {
+      const box = $(g.el);
+      for (const id of g.ids) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'swatch';
+        b.dataset.group = g.key;
+        b.dataset.id = id;
+        b.setAttribute('role', 'radio');
+        if (g.key === 'color') {
+          b.textContent = 'A';
+          b.style.setProperty('--sw-fg', id === 'inherit' ? 'var(--fg)' : colorOf(id));
+        } else {
+          const bg = bgOf(id);
+          b.style.setProperty('--sw-bl', bg.light);
+          b.style.setProperty('--sw-bd', bg.dark);
+          if (id === 'none') b.classList.add('none');
+        }
+        b.addEventListener('click', () => chooseSwatch(g, id));
+        b.addEventListener('keydown', (e) => {
+          const i = g.ids.indexOf(id);
+          const next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: g.ids.length - 1 }[e.key];
+          if (next === undefined) return;
+          e.preventDefault();
+          const target = g.ids[(next + g.ids.length) % g.ids.length];
+          chooseSwatch(g, target);
+          box.querySelector(`[data-id="${target}"]`).focus();
+        });
+        box.append(b);
+      }
+    }
+  }
+
+  function chooseSwatch(g, id) {
+    settings.inlineCode[g.key] = id;
+    changed();
+  }
+
+  function renderInlineCode() {
+    $('inline-code').hidden = current !== 'code';
+    for (const g of INLINE_GROUPS) {
+      for (const b of $(g.el).children) {
+        const on = settings.inlineCode[g.key] === b.dataset.id;
+        const name = t(`color.${b.dataset.id}`);
+        b.setAttribute('aria-checked', String(on));
+        b.tabIndex = on ? 0 : -1;
+        b.setAttribute('aria-label', name);
+        b.dataset.tip = name;
+      }
+    }
+  }
+
   function renderPreview() {
     const id = current;
     const card = $('preview');
@@ -191,7 +265,7 @@
 
   function renderTypo() {
     const t = settings.typography;
-    for (const [id, key] of [['typo-punct', 'cjkPunctuation'], ['typo-light', 'cjkLighterWeights']]) $(id).setAttribute('aria-checked', String(t[key]));
+    for (const [id, key] of [['typo-punct', 'cjkPunctuation'], ['typo-light', 'cjkLighterWeights'], ['typo-inline-mono', 'inlineCodeMono']]) $(id).setAttribute('aria-checked', String(t[key]));
   }
 
   function renderPane() {
@@ -210,6 +284,7 @@
     for (const k of KEYS) renderCombo(k);
     renderSize();
     renderPreview();
+    renderInlineCode();
     applyEnabled();
   }
 
@@ -460,6 +535,7 @@
   }
 
   function showTip(anchor) {
+    if (!anchor.dataset.tip) return;
     const tip = $('tooltip');
     tip.textContent = anchor.dataset.tip;
     tipAnchor = anchor;
@@ -476,17 +552,20 @@
   }
 
   function setupTips() {
-    for (const row of document.querySelectorAll('.group-row')) {
-      const label = row.querySelector('.group-label');
-      const sw = row.querySelector('.switch');
-      label.addEventListener('mouseenter', () => {
+    const bindTip = (hover, focusEl) => {
+      hover.addEventListener('mouseenter', () => {
         clearTimeout(tipTimer);
-        tipTimer = setTimeout(() => showTip(label), 250);
+        tipTimer = setTimeout(() => showTip(hover), 250);
       });
-      label.addEventListener('mouseleave', hideTip);
-      sw.addEventListener('focus', () => { if (sw.matches(':focus-visible')) showTip(label); });
-      sw.addEventListener('blur', hideTip);
+      hover.addEventListener('mouseleave', hideTip);
+      focusEl.addEventListener('focus', () => { if (focusEl.matches(':focus-visible')) showTip(hover); });
+      focusEl.addEventListener('blur', hideTip);
+    };
+    for (const row of document.querySelectorAll('.group-row')) {
+      const label = row.querySelector('.group-label[data-i18n-tip]');
+      if (label) bindTip(label, row.querySelector('.switch'));
     }
+    for (const sw of document.querySelectorAll('.swatch')) bindTip(sw, sw);
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (tipAnchor) hideTip();
@@ -513,6 +592,7 @@
   async function init() {
     for (const el of document.querySelectorAll('i[data-icon]')) el.innerHTML = icon(el.dataset.icon);
     buildNav();
+    buildSwatches();
     document.querySelectorAll('.combo').forEach(setupCombo);
     setupSize();
     setupModal();
@@ -524,7 +604,7 @@
       persist();
     });
     $('refresh').addEventListener('click', startRefresh);
-    for (const [id, key] of [['typo-punct', 'cjkPunctuation'], ['typo-light', 'cjkLighterWeights']]) {
+    for (const [id, key] of [['typo-punct', 'cjkPunctuation'], ['typo-light', 'cjkLighterWeights'], ['typo-inline-mono', 'inlineCodeMono']]) {
       $(id).addEventListener('click', () => {
         settings.typography[key] = !settings.typography[key];
         changed();
@@ -532,6 +612,7 @@
     }
     $('reset').addEventListener('click', () => {
       settings.slots[current] = { latin: '', cjk: '', size: null };
+      if (current === 'code') settings.inlineCode = { ...DEFAULT_INLINE_CODE };
       changed();
     });
 

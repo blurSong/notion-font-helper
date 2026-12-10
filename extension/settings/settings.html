@@ -67,6 +67,13 @@ console.log(verse.length); <span class="tok-c">// <span class="tok-n">11</span><
             </div>
           </div>
         </div>
+        <div id="inline-code" class="row inline-row" hidden>
+          <label id="ic-label"><span data-i18n="inlineCode"></span></label>
+          <div class="ic-groups" role="group" aria-labelledby="ic-label">
+            <div id="ic-color" class="swatches" role="radiogroup" data-i18n-aria-label="icText"></div>
+            <div id="ic-bg" class="swatches" role="radiogroup" data-i18n-aria-label="icBackground"></div>
+          </div>
+        </div>
       </section>
 
       <footer class="pane-foot">
@@ -84,6 +91,13 @@ console.log(verse.length); <span class="tok-c">// <span class="tok-n">11</span><
           <div class="group-row">
             <span class="group-label" data-i18n-tip="weightTip"><span data-i18n="weight"></span><i data-icon="info" class="hint-icon"></i></span>
             <button type="button" id="typo-light" class="switch" role="switch" aria-checked="true" data-i18n-aria-label="weight" aria-describedby="tooltip"><span class="knob"></span></button>
+          </div>
+        </section>
+        <h3 class="section-title" data-i18n="codeGroup"></h3>
+        <section class="group">
+          <div class="group-row">
+            <span class="group-label"><span data-i18n="inlineMono"></span></span>
+            <button type="button" id="typo-inline-mono" class="switch" role="switch" aria-checked="false" data-i18n-aria-label="inlineMono"><span class="knob"></span></button>
           </div>
         </section>
       </div>

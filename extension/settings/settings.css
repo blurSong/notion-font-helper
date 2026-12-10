@@ -165,3 +165,16 @@ h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
 .about a:hover { text-decoration: underline; }
 html.pending body { visibility: hidden; }
 html[lang="en"] .row { grid-template-columns: 96px minmax(0, 1fr); }
+
+.inline-row[hidden] { display: none; }
+.inline-row { align-items: start; margin-top: 12px; }
+.inline-row > label { display: inline-flex; align-items: center; line-height: 28px; white-space: nowrap; cursor: default; }
+.ic-groups { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 380px; }
+.swatches { display: grid; grid-template-columns: repeat(11, 28px); justify-content: space-between; width: 100%; max-width: 380px; }
+.swatch { position: relative; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--divider); border-radius: 7px; background: var(--sw-bl, transparent); color: var(--sw-fg, var(--fg)); font: 600 15px/1 var(--ui-font); transition: box-shadow 100ms; }
+.swatch:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--muted); }
+.swatch[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--fg); }
+.swatch.none::after { content: ""; position: absolute; width: 1px; height: 24px; background: var(--muted); transform: rotate(45deg); }
+@media (prefers-color-scheme: dark) {
+  .swatch { background: var(--sw-bd, transparent); }
+}

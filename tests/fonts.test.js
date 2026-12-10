@@ -36,7 +36,7 @@ test('buildCss with hostile names stays inside one declaration', () => {
 test('normalizeSettings tolerates garbage', () => {
   for (const g of [undefined, null, 5, 'x', [], { slots: 7 }, { slots: { serif: 'x', mono: [] } }]) {
     const n = F.normalizeSettings(g);
-    assert.equal(n.schemaVersion, 3);
+    assert.equal(n.schemaVersion, 4);
     assert.deepEqual(Object.keys(n.slots), F.SLOT_IDS);
     for (const id of F.SLOT_IDS) assert.deepEqual(n.slots[id], { latin: '', cjk: '', size: null });
   }
@@ -101,7 +101,7 @@ test('normalizeSize', () => {
 test('v1 settings migrate to the current schema', () => {
   const v1 = { schemaVersion: 1, enabled: true, slots: { serif: { latin: 'A', cjk: '' } } };
   const n = F.normalizeSettings(v1);
-  assert.equal(n.schemaVersion, 3);
+  assert.equal(n.schemaVersion, 4);
   assert.deepEqual(n.slots.serif, { latin: 'A', cjk: '', size: null });
   assert.equal(n.slots.code.size, null);
   assert.equal(F.normalizeSettings({ slots: { mono: { size: '18' } } }).slots.mono.size, 18);
@@ -241,12 +241,12 @@ test('no faces -> identical to the v0.3.2 output', () => {
 
 test('typography normalization (v1/v2/v3)', () => {
   const n = F.normalizeSettings;
-  assert.deepEqual(n({ schemaVersion: 2, slots: {} }).typography, { cjkPunctuation: false, cjkLighterWeights: true });
-  assert.deepEqual(n({ typography: { cjkPunctuation: false } }).typography, { cjkPunctuation: false, cjkLighterWeights: true });
-  assert.deepEqual(n({ typography: { cjkPunctuation: 'no', cjkLighterWeights: 0 } }).typography, { cjkPunctuation: false, cjkLighterWeights: true });
-  assert.deepEqual(n({ typography: 5 }).typography, { cjkPunctuation: false, cjkLighterWeights: true });
-  assert.deepEqual(n({ typography: { cjkLighterWeights: false, extra: 1 } }).typography, { cjkPunctuation: false, cjkLighterWeights: false });
-  assert.equal(n({ schemaVersion: 3 }).schemaVersion, 3);
+  assert.deepEqual(n({ schemaVersion: 2, slots: {} }).typography, { cjkPunctuation: false, cjkLighterWeights: true, inlineCodeMono: false });
+  assert.deepEqual(n({ typography: { cjkPunctuation: false } }).typography, { cjkPunctuation: false, cjkLighterWeights: true, inlineCodeMono: false });
+  assert.deepEqual(n({ typography: { cjkPunctuation: 'no', cjkLighterWeights: 0 } }).typography, { cjkPunctuation: false, cjkLighterWeights: true, inlineCodeMono: false });
+  assert.deepEqual(n({ typography: 5 }).typography, { cjkPunctuation: false, cjkLighterWeights: true, inlineCodeMono: false });
+  assert.deepEqual(n({ typography: { cjkLighterWeights: false, extra: 1 } }).typography, { cjkPunctuation: false, cjkLighterWeights: false, inlineCodeMono: false });
+  assert.equal(n({ schemaVersion: 3 }).schemaVersion, 4);
 });
 
 
@@ -355,6 +355,119 @@ test('i18n: key parity, no Han in English, uiLanguage', () => {
   assert.equal(I18N.translate('en', 'foundOne', { n: 1 }), 'Found 1 font');
   assert.equal(I18N.translate('zh', 'size', { unit: '%' }), '字号 (%)');
 });
+
+const ICSEL_COLOR = '.notion-page-content span[style*="SFMono-Regular"][style*="--c-redTexSec"]';
+const ICSEL_BG = '.notion-page-content span[style*="SFMono-Regular"][style*="--ca-bacIntTra"]';
+const withIC = (ic, extra = {}) => ({ enabled: true, slots: { default: { latin: 'Lat', cjk: 'Han', size: 18 }, code: { latin: 'Mono', cjk: '', size: 100 } }, inlineCode: ic, ...extra });
+
+test('inline code: default output is byte-identical to the output without the setting', () => {
+  const faces = { Han: fam([300, 400, 700]) };
+  for (const base of [
+    { enabled: true, slots: {} },
+    { enabled: true, slots: { default: { latin: 'Lat', cjk: 'Han', size: 18 }, serif: { size: 20 }, code: { latin: 'Mono', size: 100 } } },
+    { enabled: true, slots: { mono: { latin: 'M', cjk: 'Han' } }, typography: { cjkPunctuation: true, cjkLighterWeights: true } },
+  ]) {
+    for (const ic of [undefined, {}, { color: 'default', background: 'default' }, { color: 'bogus', background: 'red!' }]) {
+      for (const f of [undefined, faces]) assert.equal(F.buildCss({ ...base, inlineCode: ic }, f), F.buildCss(base, f));
+    }
+  }
+  assert.equal(F.buildCss({ enabled: true, slots: {} }), '');
+});
+
+test('inline code: rule shapes', () => {
+  assert.equal(F.buildCss(withIC({ color: 'inherit' })).split('\n').slice(-3).join('\n'), `${ICSEL_COLOR} {\n  color: inherit !important;\n}`);
+  const blue = F.buildCss({ enabled: true, slots: {}, inlineCode: { color: 'blue' } });
+  assert.equal(blue, `${ICSEL_COLOR} {\n  color: var(--c-bluTexSec, #387dc9) !important;\n}`);
+  const none = F.buildCss({ enabled: true, slots: {}, inlineCode: { background: 'none' } });
+  assert.equal(none, `${ICSEL_BG} {\n  background: none !important;\n  padding-left: 0.25em !important;\n  padding-right: 0.25em !important;\n}`);
+  const red = F.buildCss({ enabled: true, slots: {}, inlineCode: { color: 'red' } });
+  assert.equal(red, `${ICSEL_COLOR} {
+  color: var(--c-redTexSec, #cf5148) !important;
+}`);
+  const gray = F.buildCss({ enabled: true, slots: {}, inlineCode: { background: 'gray' } });
+  assert.equal(gray, `${ICSEL_BG} {\n  background: var(--ca-graBacSecTra, #2a1c0012) !important;\n}`);
+  const both = F.buildCss({ enabled: true, slots: {}, inlineCode: { color: 'inherit', background: 'none' } });
+  assert.ok(both.includes(ICSEL_COLOR) && both.includes(ICSEL_BG) && both.split('}').length === 3);
+  for (const p of F.PALETTE) {
+    assert.ok(F.buildCss({ enabled: true, slots: {}, inlineCode: { background: p.id } }).includes(`var(--ca-${p.abbr}BacSecTra, ${p.bgLight})`));
+  }
+  assert.deepEqual(F.SELECTORS.inlineCodeColor, [ICSEL_COLOR]);
+  assert.deepEqual(F.SELECTORS.inlineCodeBackground, [ICSEL_BG]);
+});
+
+test('inline code: disabled emits nothing', () => {
+  assert.equal(F.buildCss({ enabled: false, slots: {}, inlineCode: { color: 'blue', background: 'gray' } }), '');
+});
+
+test('inline code: normalization and migration', () => {
+  const n = F.normalizeSettings;
+  assert.deepEqual(n({}).inlineCode, { color: 'default', background: 'default' });
+  assert.deepEqual(n({ schemaVersion: 3, slots: {}, typography: {} }).inlineCode, { color: 'default', background: 'default' });
+  assert.equal(n({ schemaVersion: 3 }).schemaVersion, 4);
+  assert.deepEqual(n({ inlineCode: { color: 'nope', background: 5 } }).inlineCode, { color: 'default', background: 'default' });
+  assert.equal(n({ inlineCode: { color: 'red' } }).inlineCode.color, 'red');
+  assert.equal(n({ inlineCode: { color: 'pinkish' } }).inlineCode.color, 'default');
+  assert.equal(n({ inlineCode: { background: 'red' } }).inlineCode.background, 'red');
+  assert.deepEqual(n({ inlineCode: { color: 'inherit', background: 'none' } }).inlineCode, { color: 'inherit', background: 'none' });
+  assert.deepEqual(n({ inlineCode: 'x' }).inlineCode, { color: 'default', background: 'default' });
+  assert.ok(F.INLINE_COLOR_IDS.length === 11 && F.INLINE_COLOR_IDS.includes('red') && F.INLINE_BG_IDS.length === 11);
+  assert.deepEqual(n(n({ inlineCode: { color: 'blue', background: 'pink' } })), n({ inlineCode: { color: 'blue', background: 'pink' } }));
+});
+
+
+const INLINE_FONT_SEL = '.notion-page-content span[style*="SFMono-Regular"]:not(.notion-code-block *)';
+const inlineFontRule = (stack) => `${INLINE_FONT_SEL} {\n  font-family: ${stack} !important;\n}`;
+const monoOn = (slotsObj, typography = {}) => ({ enabled: true, slots: slotsObj, typography: { inlineCodeMono: true, ...typography } });
+
+test('inline code mono: off is byte-identical to the output without the setting', () => {
+  const faces = { Han: fam([300, 400, 700]) };
+  for (const base of [
+    { enabled: true, slots: {} },
+    { enabled: true, slots: { code: { latin: 'CodeF', cjk: '', size: 100 }, mono: { latin: 'MonoF', cjk: 'Han' } } },
+    { enabled: true, slots: { default: { latin: 'L', cjk: 'Han', size: 18 } }, typography: { cjkPunctuation: true } },
+  ]) {
+    for (const t of [undefined, { inlineCodeMono: false }]) {
+      for (const f of [undefined, faces]) assert.equal(F.buildCss({ ...base, typography: { ...base.typography, ...t } }, f), F.buildCss(base, f));
+    }
+  }
+  assert.ok(!F.buildCss({ enabled: true, slots: {} }).includes(INLINE_FONT_SEL));
+});
+
+test('inline code mono: on uses the mono slot stack, after the code rule', () => {
+  const css = F.buildCss(monoOn({ mono: { latin: 'MonoF', cjk: '' }, code: { latin: 'CodeF', cjk: '' } }));
+  const monoStack = `"MonoF", ${F.notionStacks('zh-CN').mono}`;
+  assert.ok(css.includes(inlineFontRule(monoStack)));
+  assert.ok(css.indexOf(INLINE_FONT_SEL) > css.indexOf('"CodeF"'));
+  assert.deepEqual(F.SELECTORS.inlineCodeFont, [INLINE_FONT_SEL]);
+});
+
+test('inline code mono: empty mono slot falls back to Notion\'s mono stack per locale', () => {
+  for (const loc of [undefined, 'zh-CN', 'en']) {
+    const css = F.buildCss(monoOn({ code: { latin: 'CodeF', cjk: '' } }), undefined, loc);
+    assert.ok(css.includes(inlineFontRule(F.notionStacks(loc).mono)), String(loc));
+  }
+  assert.ok(F.notionStacks('en').mono.startsWith('iawriter-mono'));
+});
+
+test('inline code mono: reuses the mono slot synthetic families', () => {
+  const faces = { Han: fam([300, 400, 700]) };
+  const css = F.buildCss(monoOn({ mono: { latin: 'MonoF', cjk: 'Han' } }, { cjkPunctuation: true, cjkLighterWeights: true }), faces);
+  const m = css.match(/font-family: ([^;]*) !important;\n\}/g);
+  assert.ok(css.includes('@font-face'));
+  assert.ok(css.includes('"NFH Punct mono"') && css.includes('"NFH CJK mono"'));
+  const rule = css.slice(css.indexOf(INLINE_FONT_SEL));
+  assert.ok(rule.includes('"NFH Punct mono", "MonoF", "NFH CJK mono", "Han"'), rule);
+  assert.ok(m.length >= 2);
+});
+
+test('inline code mono: nothing when the master switch is off; default false', () => {
+  assert.equal(F.buildCss({ enabled: false, slots: { mono: { latin: 'MonoF' } }, typography: { inlineCodeMono: true } }), '');
+  assert.equal(F.normalizeSettings({}).typography.inlineCodeMono, false);
+  assert.equal(F.normalizeSettings({ typography: { inlineCodeMono: 'yes' } }).typography.inlineCodeMono, false);
+  assert.equal(F.normalizeSettings({ typography: { inlineCodeMono: true } }).typography.inlineCodeMono, true);
+  assert.equal(F.DEFAULT_TYPOGRAPHY.inlineCodeMono, false);
+});
+
 
 test('manifest is sane', () => {
   const m = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'));

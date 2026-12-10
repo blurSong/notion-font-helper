@@ -201,7 +201,7 @@ class Session:
 
 class FxPage:
     """CDP-like adapter (eval/click_selector/type_text/key/mouse/call) over a Session, so check_settings.py runs offline."""
-    KEYS = {"ArrowDown": "\ue015", "ArrowUp": "\ue013", "Enter": "\ue007", "Escape": "\ue00c", "Backspace": "\ue003", "Tab": "\ue004", "Space": " "}
+    KEYS = {"ArrowDown": "\ue015", "ArrowUp": "\ue013", "Enter": "\ue007", "Escape": "\ue00c", "Backspace": "\ue003", "Tab": "\ue004", "Space": " ", "ArrowRight": "\ue014", "ArrowLeft": "\ue012", "Home": "\ue011", "End": "\ue010"}
 
     def __init__(self, session):
         self.s = session
@@ -300,6 +300,27 @@ def run_theme(theme, port, out, report, locale='zh-CN'):
         s.viewport(1100, 760)
         s.shot("12-settings-large")
         s.viewport(784, 535)
+        ic = lambda color, background: {**base, "inlineCode": {"color": color, "background": background}}
+        s.set_settings(base, "code")
+        record("13-code-inline-default")
+        s.set_settings(ic("inherit", "none"), "code")
+        record("14-code-inline-inherit-none")
+        s.set_settings(ic("blue", "gray"), "code")
+        record("15-code-inline-blue-gray")
+        s.js("document.querySelector('#ic-color .swatch[aria-checked=true]').focus();")
+        fx = FxPage(s)
+        fx.key("ArrowRight")
+        fx.key("ArrowLeft")
+        time.sleep(0.6)
+        record("16-code-swatch-tooltip")
+        s.leave()
+        s.set_settings(ic("inherit", "none"), "code")
+        s.viewport(1100, 760)
+        s.shot("17-code-inline-large")
+        s.viewport(784, 535)
+        mono_on = {**base, "typography": {**base.get("typography", {}), "inlineCodeMono": True}}
+        s.set_settings(mono_on, "typography")
+        record("19-settings-inline-mono-on")
         report[f"{locale[:2]}-{theme}"] = states
     finally:
         s.close()

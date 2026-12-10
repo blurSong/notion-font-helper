@@ -78,6 +78,9 @@
     serif: bySignature('Lyon-Text'),
     mono: bySignature('iawriter-mono'),
     code: [`${PAGE} [style*="SFMono-Regular"]`],
+    inlineCodeFont: [`${PAGE} span[style*="SFMono-Regular"]:not(.notion-code-block *)`],
+    inlineCodeColor: [`${PAGE} span[style*="SFMono-Regular"][style*="--c-redTexSec"]`],
+    inlineCodeBackground: [`${PAGE} span[style*="SFMono-Regular"][style*="--ca-bacIntTra"]`],
   };
 
   // Notion sets font-size inline in px on .notion-page-content (16/14 default, 17/15 serif, 15/14 mono;
@@ -99,12 +102,31 @@
   };
 
   const emptySlot = () => ({ latin: '', cjk: '', size: null });
-  const DEFAULT_TYPOGRAPHY = { cjkPunctuation: false, cjkLighterWeights: true };
+  const DEFAULT_TYPOGRAPHY = { cjkPunctuation: false, cjkLighterWeights: true, inlineCodeMono: false };
+
+  // Notion's own palette (research/web/77281-f6c7fffcc9c9d5a0.css): text colors are theme-independent, backgrounds differ.
+  const PALETTE = [
+    { id: 'gray', abbr: 'gra', text: '#7d7a75', bgLight: '#2a1c0012', bgDark: '#ffffeb1a' },
+    { id: 'brown', abbr: 'bro', text: '#9f765a', bgLight: '#8b2e0016', bgDark: '#ffb18131' },
+    { id: 'orange', abbr: 'ora', text: '#d27b2d', bgLight: '#e0650121', bgDark: '#ff934b47' },
+    { id: 'yellow', abbr: 'yel', text: '#cb9434', bgLight: '#d3a80023', bgDark: '#ffcd4b3d' },
+    { id: 'green', abbr: 'gre', text: '#50946e', bgLight: '#00642d17', bgDark: '#6cffac28' },
+    { id: 'blue', abbr: 'blu', text: '#387dc9', bgLight: '#007cd718', bgDark: '#439bff3d' },
+    { id: 'purple', abbr: 'pur', text: '#9a6bb4', bgLight: '#6600b214', bgDark: '#c87dff33' },
+    { id: 'pink', abbr: 'pin', text: '#c14c8a', bgLight: '#c5005d16', bgDark: '#ff67b13b' },
+    { id: 'red', abbr: 'red', text: '#cf5148', bgLight: '#df160018', bgDark: '#ff685c3d' },
+  ];
+  // Notion's inline-code defaults: red text on a light-gray chip. Red text is Notion's default look, offered so it can be restored explicitly.
+  const INLINE_CODE_DEFAULTS = { text: '#cf5148', bgLight: '#211b170d', bgDark: '#ffffff0e' };
+  const INLINE_COLOR_IDS = ['default', 'inherit', ...PALETTE.map((c) => c.id)];
+  const INLINE_BG_IDS = ['default', 'none', ...PALETTE.map((c) => c.id)];
+  const DEFAULT_INLINE_CODE = { color: 'default', background: 'default' };
   const DEFAULT_SETTINGS = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     enabled: true,
     slots: { default: emptySlot(), serif: emptySlot(), mono: emptySlot(), code: emptySlot() },
     typography: { ...DEFAULT_TYPOGRAPHY },
+    inlineCode: { ...DEFAULT_INLINE_CODE },
   };
 
   const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
@@ -128,13 +150,16 @@
   function normalizeSettings(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const slots = src.slots && typeof src.slots === 'object' ? src.slots : {};
-    const out = { schemaVersion: 3, enabled: src.enabled !== false, slots: {}, typography: {} };
+    const out = { schemaVersion: 4, enabled: src.enabled !== false, slots: {}, typography: {}, inlineCode: {} };
     for (const id of SLOT_IDS) {
       const s = slots[id] && typeof slots[id] === 'object' ? slots[id] : {};
       out.slots[id] = { latin: cleanName(s.latin), cjk: cleanName(s.cjk), size: normalizeSize(id, s.size) };
     }
     const t = src.typography && typeof src.typography === 'object' ? src.typography : {};
     for (const k of Object.keys(DEFAULT_TYPOGRAPHY)) out.typography[k] = typeof t[k] === 'boolean' ? t[k] : DEFAULT_TYPOGRAPHY[k];
+    const ic = src.inlineCode && typeof src.inlineCode === 'object' ? src.inlineCode : {};
+    out.inlineCode.color = INLINE_COLOR_IDS.includes(ic.color) ? ic.color : 'default';
+    out.inlineCode.background = INLINE_BG_IDS.includes(ic.background) ? ic.background : 'default';
     return out;
   }
 
@@ -269,6 +294,22 @@
     ];
   }
 
+  function buildInlineCodeRules(ic) {
+    const rules = [];
+    const rule = (key, body) => rules.push(`${SELECTORS[key].join(',\n')} {\n${body.map((d) => `  ${d} !important;`).join('\n')}\n}`);
+    if (ic.color === 'inherit') rule('inlineCodeColor', ['color: inherit']);
+    else if (ic.color !== 'default') {
+      const c = PALETTE.find((x) => x.id === ic.color);
+      rule('inlineCodeColor', [`color: var(--c-${c.abbr}TexSec, ${c.text})`]);
+    }
+    if (ic.background === 'none') rule('inlineCodeBackground', ['background: none', 'padding-left: 0.25em', 'padding-right: 0.25em']);
+    else if (ic.background !== 'default') {
+      const c = PALETTE.find((x) => x.id === ic.background);
+      rule('inlineCodeBackground', [`background: var(--ca-${c.abbr}BacSecTra, ${c.bgLight})`]);
+    }
+    return rules;
+  }
+
   function buildCss(settings, faces, locale) {
     const s = normalizeSettings(settings);
     if (!s.enabled) return '';
@@ -278,9 +319,14 @@
       const stack = built.stacks[id];
       if (stack) rules.push(`${SELECTORS[id].join(',\n')} {\n  font-family: ${stack} !important;\n}`);
     }
+    if (s.typography.inlineCodeMono) {
+      const monoStack = built.stacks.mono || notionStacks(locale).mono;
+      rules.push(`${SELECTORS.inlineCodeFont.join(',\n')} {\n  font-family: ${monoStack} !important;\n}`);
+    }
     for (const id of SLOT_IDS) rules.push(...buildSizeRules(id, s.slots[id].size));
+    rules.push(...buildInlineCodeRules(s.inlineCode));
     return rules.join('\n');
   }
 
-  return { NOTION_STACKS, DEFAULT_LOCALE, notionStacks, resolveLocale, SLOT_IDS, SELECTORS, SIZE_SPEC, SMALL_RATIO, SIZE_CONTAINERS, DEFAULT_SETTINGS, DEFAULT_TYPOGRAPHY, PUNCT_RANGE, normalizeSize, normalizeSettings, quoteFamily, buildStack, buildStacks, parseStyle, weightRanges, buildCss };
+  return { NOTION_STACKS, DEFAULT_LOCALE, notionStacks, resolveLocale, SLOT_IDS, SELECTORS, SIZE_SPEC, SMALL_RATIO, SIZE_CONTAINERS, DEFAULT_SETTINGS, DEFAULT_TYPOGRAPHY, DEFAULT_INLINE_CODE, PALETTE, INLINE_CODE_DEFAULTS, INLINE_COLOR_IDS, INLINE_BG_IDS, PUNCT_RANGE, normalizeSize, normalizeSettings, quoteFamily, buildStack, buildStacks, parseStyle, weightRanges, buildCss };
 });
