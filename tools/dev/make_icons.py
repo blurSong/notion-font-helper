@@ -220,6 +220,11 @@ def main():
     render(512, LARGE, a).save(assets / "logo-512.png")
     (assets / "logo.svg").write_text(svg(a), encoding="utf-8")
     social(big).save(assets / "social-preview.png")
+    ico_sizes = (256, 128, 64, 48, 32, 24, 16)
+    frames = [render(n, SMALL if n <= 48 else LARGE, a) for n in ico_sizes]
+    installer = ROOT / "installer"
+    installer.mkdir(exist_ok=True)
+    frames[0].save(installer / "icon.ico", format="ICO", sizes=[(n, n) for n in ico_sizes], append_images=frames[1:])
     for p in sorted(icons.glob("*.png")) + sorted(assets.glob("*")):
         print(p.relative_to(ROOT), p.stat().st_size)
 

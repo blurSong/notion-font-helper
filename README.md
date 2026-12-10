@@ -27,19 +27,21 @@ There are four font slots, following Notion's own page styles:
 
 ## First-time install
 
-Requires Windows and Python 3.12 (`py -3`).
+Requires Windows. No admin rights and no Python needed.
+
+1. Download `NotionFontHelper-Setup-<version>.exe` from the [latest release](https://github.com/blurSong/notion-font-helper/releases/latest).
+2. **Fully quit** Notion from the tray icon (closing the window is not enough), then run the installer. It is not code-signed, so Windows may show "Windows protected your PC": click More info → Run anyway.
+3. Keep "Show Notion's Debug menu" ticked. When the installer is done, open Notion, press `Alt` and choose `Debug` → tick `Extensions Enabled`, then fully quit and reopen Notion.
+4. (Optional) Run the installer again with that option cleared to hide the Debug menu. The extensions switch is already saved and is not affected.
+
+### Install from source
+
+Requires Python 3.12 (`py -3`).
 
 1. Get the code: `git clone https://github.com/blurSong/notion-font-helper.git`, or choose Code → Download ZIP on the repository page and unzip it.
-2. **Fully quit** Notion from the tray icon (closing the window is not enough).
-3. In the repository folder, run:
-
-   ```
-   py -3 tools\nfh.py install --debug-menu
-   ```
-
-4. Open Notion, press `Alt` to show the menu bar, and choose `Debug` → tick `Extensions Enabled`.
-5. Fully quit and restart Notion.
-6. (Optional) After quitting Notion, run `py -3 tools\nfh.py debug-menu off` to hide the Debug menu. The extensions switch is already saved and is not affected.
+2. Fully quit Notion, then run in the repository folder: `py -3 tools\nfh.py install --debug-menu`
+3. Open Notion, press `Alt`, choose `Debug` → tick `Extensions Enabled`, then fully quit and restart Notion.
+4. (Optional) After quitting Notion, run `py -3 tools\nfh.py debug-menu off` to hide the Debug menu.
 
 ## Opening the settings
 
@@ -67,7 +69,7 @@ Requires Windows and Python 3.12 (`py -3`).
 
 ## Updating
 
-After quitting Notion, run `py -3 tools\nfh.py install` again to install the latest version over the old one. To check the status:
+Run the newer installer; your settings are kept. From source: after quitting Notion, run `py -3 tools\nfh.py install` again to install over the old version. For source installs, check the status with:
 
 ```
 py -3 tools\nfh.py status
@@ -79,23 +81,19 @@ For development, `install --dev-link` creates a directory junction to the reposi
 
 ## Uninstalling
 
-After quitting Notion, run:
-
-```
-py -3 tools\nfh.py uninstall
-```
+After quitting Notion, open Windows Settings → Apps → Installed apps → Notion Font Helper → Uninstall. From source: run `py -3 tools\nfh.py uninstall`.
 
 Only this extension is removed; if the `extensions` folder becomes empty, the extensions switch is cleared as well. Before every change to `state.json`, a backup is saved to `nfh-backups\` in the Notion folder (the latest 10 are kept).
 
 ## Troubleshooting
 
-- **No Extensions entry in the View menu** (for example after a Notion update): Notion only loads extensions when both of its extension switches are on. Run `py -3 tools\nfh.py status` to check them; the commands below need Notion fully quit.
+- **No Extensions entry in the View menu** (for example after a Notion update): Notion only loads extensions when both of its extension switches are on. Run the installer again with "Show Notion's Debug menu" ticked (source: `py -3 tools\nfh.py install --debug-menu`), open Notion, press `Alt`, tick `Debug` → `Extensions Enabled`, then fully quit and restart Notion. For source installs, `py -3 tools\nfh.py status` shows both switches (Notion fully quit for the commands below):
   - `isChromeExtensionsEnabled` is not `True`, or it shows `Extension: not installed`: run `install` again.
   - `Debug -> Extensions Enabled` shows `off`: run `debug-menu on`, open Notion, press `Alt` and tick `Debug` → `Extensions Enabled`, then fully quit and restart Notion. You can then hide the Debug menu again with `debug-menu off`.
   - It shows `cannot tell`: Notion keeps this switch encrypted in `state.blob`, so `status` cannot read it. If everything else looks fine and the entry is still missing, tick it again as in the previous step.
-- **Fonts do not change**: make sure "Enable Notion Font Helper" is on, the slot has a font, and the page's style matches the slot. If the settings window still opens but fonts suddenly stop changing, Notion has probably changed its page structure and the extension's selectors need updating; reinstalling does not help. Notion updates its page code in the background, separately from the desktop app version. Please [open an issue](https://github.com/blurSong/notion-font-helper/issues) and include the output of `status`.
+- **Fonts do not change**: make sure "Enable Notion Font Helper" is on, the slot has a font, and the page's style matches the slot. If the settings window still opens but fonts suddenly stop changing, Notion has probably changed its page structure and the extension's selectors need updating; reinstalling does not help. Notion updates its page code in the background, separately from the desktop app version. Please [open an issue](https://github.com/blurSong/notion-font-helper/issues) and include the Notion version, the extension version (the About button at the bottom left of the settings window) and, for source installs, the output of `status`.
 - **The font dropdown is empty**: click once in a Notion page, then go back to the settings and click "Refresh font list".
-- **Install says `Notion is running. Fully quit it from the tray icon first.`**: quit Notion fully from the tray icon and try again.
+- **"Notion is running"** (installer), or `Notion is running. Fully quit it from the tray icon first.` (command line): quit Notion fully from the tray icon and try again.
 
 ## Limitations
 

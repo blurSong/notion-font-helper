@@ -9,8 +9,9 @@ Unpacked MV3 Chrome extension that Notion Desktop loads via its hidden extension
 - `extension/content/content.js`: injects `<style id="notion-font-helper">`, live updates, font catalog via `queryLocalFonts()`.
 - `extension/settings/`: settings UI in zh-CN or English (`i18n.js` tables, custom comboboxes, preview, About dialog).
 - `tools/nfh.py`: install/uninstall/status/debug-menu CLI (stdlib only, system Python via `py -3`).
-- `tools/dev/`: `cdp.py`, `notion_debug.py`, `verify.py`, `make_icons.py` (run with `.venv`).
-- `tests/`: `fonts.test.js` (node --test), `test_nfh.py` (unittest, temp dirs only).
+- `tools/dev/`: `cdp.py`, `notion_debug.py`, `verify.py`, `make_icons.py` (run with `.venv`; also writes `installer/icon.ico`), `get_innosetup.py`, `build_installer.py`, `ci_installer_e2e.py` (CI only).
+- `installer/`: `notion-font-helper.iss` (Inno Setup script, UTF-8 with BOM) + `nfh-code.iss` (Pascal Script, ASCII, `#include`d), `icon.ico`. `.github/workflows/build.yml` builds it.
+- `tests/`: `fonts.test.js` (node --test), `test_nfh.py` (unittest, temp dirs only), `test_installer.py` (builds the installer and runs it with `/NFHTEST`; skipped without ISCC).
 - `research/`, `.tools/`, `.venv/`, `test-artifacts/`: gitignored. `.tools/node/` is portable Node.
 
 ## Tests
@@ -19,6 +20,8 @@ Unpacked MV3 Chrome extension that Notion Desktop loads via its hidden extension
 .tools\node\node.exe --test tests/
 py -3 -m unittest discover -s tests -v
 ```
+
+`test_installer.py` needs ISCC (see Installer below) and skips itself otherwise.
 
 ## Why the selectors look like this
 
@@ -99,3 +102,11 @@ Notion web writes the first two letters of its locale to `<html lang>` (setDocum
 - Theme variables are scoped by the `notion-light-theme` / `notion-dark-theme` class (outer div and `.notion-app-inner`); swapping it in the test instance's page simulates dark mode without touching the owner's setting.
 - Settings UI: Code tab row 行内代码 with two 11-swatch radiogroups (text, background) aligned with the font inputs; 设置 page section 样式 with the inline-mono switch (no tooltip). With everything at its defaults the injected CSS is byte-identical to v0.7.0 (checked live).
 - `verify.py --inline-code` (S0–S3 + simulated dark) and `--inline-mono` (platform fonts); the size oracle treats SFMono elements in page content as code-relative (table and database cells too); code outside `.notion-page-content` (side-peek properties panel) is expected untouched. Full live run: 46 PASS. Live `check_settings.py` was not run for v0.8.0 (offline Firefox harness 150/150).
+
+## Installer (v0.8.1)
+
+- Windows installer built with Inno Setup 7.1.1, pinned (URL + SHA256 in `tools/dev/get_innosetup.py`; the vendor signature is Pyrsys B.V.). Install it portable with `py -3 tools\dev\get_innosetup.py .tools\innosetup` (add `--installer <exe>` if Python cannot download it); CI installs it into `%RUNNER_TEMP%`. Build: `py -3 tools\dev\build_installer.py` writes `dist\NotionFontHelper-Setup-<manifest version>.exe` and `.sha256`. Run ISCC from Python, or with `MSYS2_ARG_CONV_EXCL=*` in Git Bash, which otherwise rewrites `/D...` options.
+- No admin, no Python, no PowerShell or helper executables (AV heuristics): all logic is Pascal Script in `installer/nfh-code.iss`. It edits `state.json` as raw bytes with a small JSON scanner (BOM, CRLF and non-ASCII pass through; edits are splices: insert after `{`, replace a value with `true`, remove a member with one adjacent comma), backs it up to `nfh-backups\`, writes `state.json.nfh-tmp` and swaps it in with MoveFileExW. Same semantics as `nfh.py`: sets `isChromeExtensionsEnabled`, optionally `isDebugMenuEnabled`, drops our name from `disabledExtensions`, replaces the extension folder (a dev-link junction is removed as a link only). Notion's second switch (`state.blob`) cannot be set; the finish page explains the Debug menu steps.
+- Hidden parameters: `/NFHTEST=<dir>` uses `<dir>` as the Notion data folder, skips the Notion-running check and makes Setup non-uninstallable (tests never touch the machine); `/DEBUGMENU=on|off` overrides the Debug menu option (silent installs); `/NFHSHOWLAUNCH=1` (only with `/NFHTEST`) shows the "Open Notion" checkbox for screenshots (never press Finish then). `tools/dev/installer_shots.py` (run with `.venv`) drives the real wizard in test mode with window messages only, captures it with PrintWindow into `test-artifacts/installer/<timestamp>/` and kills its own setup processes by PID. Exit codes: 1 = state.json or the Notion folder is unusable, 7 = Notion is running / the edit failed.
+- `tools/dev/ci_installer_e2e.py` does a real install, reinstall and uninstall and only runs on GitHub Actions (it refuses if `%APPDATA%\Notion` exists).
+- Release: bump `extension/manifest.json`, commit, create an annotated tag `vX.Y.Z` whose message is the release notes (`git tag -a vX.Y.Z`), push main and the tag. `.github/workflows/build.yml` tests, builds, checks the tag against the manifest version and publishes the exe and `.sha256` to GitHub Releases with `--notes-from-tag`. The exe is not code-signed (SmartScreen warns; the READMEs say how to proceed). Actions are pinned to commit SHAs.
