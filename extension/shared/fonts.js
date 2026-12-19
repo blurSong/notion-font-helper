@@ -121,12 +121,14 @@
   const INLINE_COLOR_IDS = ['default', 'inherit', ...PALETTE.map((c) => c.id)];
   const INLINE_BG_IDS = ['default', 'none', ...PALETTE.map((c) => c.id)];
   const DEFAULT_INLINE_CODE = { color: 'default', background: 'default' };
+  const DEFAULT_EDITING = { trimDoubleClickSpace: false };
   const DEFAULT_SETTINGS = {
-    schemaVersion: 4,
+    schemaVersion: 5,
     enabled: true,
     slots: { default: emptySlot(), serif: emptySlot(), mono: emptySlot(), code: emptySlot() },
     typography: { ...DEFAULT_TYPOGRAPHY },
     inlineCode: { ...DEFAULT_INLINE_CODE },
+    editing: { ...DEFAULT_EDITING },
   };
 
   const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
@@ -150,7 +152,7 @@
   function normalizeSettings(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const slots = src.slots && typeof src.slots === 'object' ? src.slots : {};
-    const out = { schemaVersion: 4, enabled: src.enabled !== false, slots: {}, typography: {}, inlineCode: {} };
+    const out = { schemaVersion: 5, enabled: src.enabled !== false, slots: {}, typography: {}, inlineCode: {}, editing: {} };
     for (const id of SLOT_IDS) {
       const s = slots[id] && typeof slots[id] === 'object' ? slots[id] : {};
       out.slots[id] = { latin: cleanName(s.latin), cjk: cleanName(s.cjk), size: normalizeSize(id, s.size) };
@@ -160,6 +162,8 @@
     const ic = src.inlineCode && typeof src.inlineCode === 'object' ? src.inlineCode : {};
     out.inlineCode.color = INLINE_COLOR_IDS.includes(ic.color) ? ic.color : 'default';
     out.inlineCode.background = INLINE_BG_IDS.includes(ic.background) ? ic.background : 'default';
+    const ed = src.editing && typeof src.editing === 'object' ? src.editing : {};
+    for (const k of Object.keys(DEFAULT_EDITING)) out.editing[k] = typeof ed[k] === 'boolean' ? ed[k] : DEFAULT_EDITING[k];
     return out;
   }
 
@@ -328,5 +332,5 @@
     return rules.join('\n');
   }
 
-  return { NOTION_STACKS, DEFAULT_LOCALE, notionStacks, resolveLocale, SLOT_IDS, SELECTORS, SIZE_SPEC, SMALL_RATIO, SIZE_CONTAINERS, DEFAULT_SETTINGS, DEFAULT_TYPOGRAPHY, DEFAULT_INLINE_CODE, PALETTE, INLINE_CODE_DEFAULTS, INLINE_COLOR_IDS, INLINE_BG_IDS, PUNCT_RANGE, normalizeSize, normalizeSettings, quoteFamily, buildStack, buildStacks, parseStyle, weightRanges, buildCss };
+  return { NOTION_STACKS, DEFAULT_LOCALE, notionStacks, resolveLocale, SLOT_IDS, SELECTORS, SIZE_SPEC, SMALL_RATIO, SIZE_CONTAINERS, DEFAULT_SETTINGS, DEFAULT_TYPOGRAPHY, DEFAULT_INLINE_CODE, DEFAULT_EDITING, PALETTE, INLINE_CODE_DEFAULTS, INLINE_COLOR_IDS, INLINE_BG_IDS, PUNCT_RANGE, normalizeSize, normalizeSettings, quoteFamily, buildStack, buildStacks, parseStyle, weightRanges, buildCss };
 });

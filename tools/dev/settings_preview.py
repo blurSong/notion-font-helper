@@ -321,6 +321,9 @@ def run_theme(theme, port, out, report, locale='zh-CN'):
         mono_on = {**base, "typography": {**base.get("typography", {}), "inlineCodeMono": True}}
         s.set_settings(mono_on, "typography")
         record("19-settings-inline-mono-on")
+        edit_on = {**mono_on, "editing": {"trimDoubleClickSpace": True}}
+        s.set_settings(edit_on, "typography")
+        record("20-settings-editing-on")
         report[f"{locale[:2]}-{theme}"] = states
     finally:
         s.close()

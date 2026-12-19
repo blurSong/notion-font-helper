@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Notion Font Helper",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "Custom fonts for Notion's Default, Serif and Mono page styles and code blocks, leaving the UI unchanged.",
   "icons": {
     "16": "icons/icon16.png",
@@ -23,7 +23,7 @@
   "content_scripts": [
     {
       "matches": ["https://*.notion.so/*", "https://*.notion.com/*"],
-      "js": ["shared/fonts.js", "content/content.js"],
+      "js": ["shared/fonts.js", "shared/selection.js", "content/content.js"],
       "run_at": "document_start",
       "all_frames": false
     }

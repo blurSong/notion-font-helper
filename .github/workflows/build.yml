@@ -26,7 +26,7 @@ jobs:
           python tools/dev/get_innosetup.py "$env:RUNNER_TEMP\innosetup"
           "ISCC=$env:RUNNER_TEMP\innosetup\ISCC.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Extension tests
-        run: node --test tests/fonts.test.js
+        run: node --test tests/
       - name: Python tests
         run: python -m unittest discover -s tests -v
       - name: Build the installer

@@ -1,6 +1,7 @@
 (function () {
   'use strict';
-  const { buildCss, resolveLocale } = NFH;
+  const { buildCss, resolveLocale, normalizeSettings } = NFH;
+  const { attachDoubleClickTrimmer } = NFH_SEL;
   const STYLE_ID = 'notion-font-helper';
   const CATALOG_MAX_AGE = 60 * 60 * 1000;
   const CATALOG_VERSION = 2;
@@ -13,6 +14,9 @@
   let faces;
   let locale = null;
   let loaded = false; // the stored notionLocale has been read; detection must not run (and overwrite it) before that
+  let trimDoubleClickSpace = false;
+
+  attachDoubleClickTrimmer(window, document, () => trimDoubleClickSpace);
 
   function render() {
     if (!css) {
@@ -33,7 +37,9 @@
   }).observe(root, { childList: true });
 
   function applyAll() {
-    css = buildCss(rawSettings, faces, locale);
+    const s = normalizeSettings(rawSettings);
+    trimDoubleClickSpace = s.enabled && s.editing.trimDoubleClickSpace;
+    css = buildCss(s, faces, locale);
     render();
   }
 

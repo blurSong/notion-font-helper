@@ -16,6 +16,12 @@
     tune: '<path d="M2.5 4.5h6M12 4.5h1.5M2.5 11.5h1.5M7.5 11.5h6"/><circle cx="10.2" cy="4.5" r="1.7"/><circle cx="5.8" cy="11.5" r="1.7"/>',
   };
   const NAV_IDS = [...SLOT_IDS, 'typography'];
+  const TOGGLES = [
+    ['typo-punct', 'typography', 'cjkPunctuation'],
+    ['typo-light', 'typography', 'cjkLighterWeights'],
+    ['typo-inline-mono', 'typography', 'inlineCodeMono'],
+    ['edit-trim-space', 'editing', 'trimDoubleClickSpace'],
+  ];
   const KEYS = ['latin', 'cjk'];
   const MAX_SUGGESTIONS = 60;
   const SAVE_DELAY = 300;
@@ -264,8 +270,7 @@
   }
 
   function renderTypo() {
-    const t = settings.typography;
-    for (const [id, key] of [['typo-punct', 'cjkPunctuation'], ['typo-light', 'cjkLighterWeights'], ['typo-inline-mono', 'inlineCodeMono']]) $(id).setAttribute('aria-checked', String(t[key]));
+    for (const [id, group, key] of TOGGLES) $(id).setAttribute('aria-checked', String(settings[group][key]));
   }
 
   function renderPane() {
@@ -604,9 +609,9 @@
       persist();
     });
     $('refresh').addEventListener('click', startRefresh);
-    for (const [id, key] of [['typo-punct', 'cjkPunctuation'], ['typo-light', 'cjkLighterWeights'], ['typo-inline-mono', 'inlineCodeMono']]) {
+    for (const [id, group, key] of TOGGLES) {
       $(id).addEventListener('click', () => {
-        settings.typography[key] = !settings.typography[key];
+        settings[group][key] = !settings[group][key];
         changed();
       });
     }

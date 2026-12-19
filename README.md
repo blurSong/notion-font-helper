@@ -22,6 +22,7 @@ There are four font slots, following Notion's own page styles:
 - **The UI stays unchanged**: sidebar, top bar, tab bar, menus, comments, properties panel, search and settings are never modified.
 - A slot with both fonts empty is left untouched; there is also a master switch.
 - **Inline code colors**: Notion's red-on-gray inline code can be recolored with Notion's own palette, which follows dark mode. Inline code can also use the Mono slot's fonts.
+- **Double-click selection**: optionally exclude the trailing space that Windows Chromium selects on double-click (in page content and inputs, off by default).
 - Changes apply instantly, with no reload.
 - Font fallback order: Latin font → Chinese font → Notion's own fonts (which depend on Notion's language).
 
@@ -53,6 +54,7 @@ Requires Python 3.12 (`py -3`).
   - Full-width punctuation (off by default): “ ” ‘ ’ — … · use the Chinese font, like Vim's `ambiwidth=double`. Notion turns typed `"`, `'` and the like into these characters, so English text gets full-width ones too.
   - Automatic font weight (on by default): if the Chinese font lacks a weight, the next lighter one is used.
   - Mono font for inline code (off by default): inline code uses the Mono page's fonts, while code blocks keep the Code page's.
+  - Exclude trailing space on double-click (off by default): removes the trailing horizontal space Windows selects on double-click and double-click-drag, in page content and inputs, without flicker.
 
   The first two only apply to items that have a Chinese font.
 

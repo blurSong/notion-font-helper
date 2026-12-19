@@ -36,7 +36,7 @@ test('buildCss with hostile names stays inside one declaration', () => {
 test('normalizeSettings tolerates garbage', () => {
   for (const g of [undefined, null, 5, 'x', [], { slots: 7 }, { slots: { serif: 'x', mono: [] } }]) {
     const n = F.normalizeSettings(g);
-    assert.equal(n.schemaVersion, 4);
+    assert.equal(n.schemaVersion, 5);
     assert.deepEqual(Object.keys(n.slots), F.SLOT_IDS);
     for (const id of F.SLOT_IDS) assert.deepEqual(n.slots[id], { latin: '', cjk: '', size: null });
   }
@@ -101,7 +101,7 @@ test('normalizeSize', () => {
 test('v1 settings migrate to the current schema', () => {
   const v1 = { schemaVersion: 1, enabled: true, slots: { serif: { latin: 'A', cjk: '' } } };
   const n = F.normalizeSettings(v1);
-  assert.equal(n.schemaVersion, 4);
+  assert.equal(n.schemaVersion, 5);
   assert.deepEqual(n.slots.serif, { latin: 'A', cjk: '', size: null });
   assert.equal(n.slots.code.size, null);
   assert.equal(F.normalizeSettings({ slots: { mono: { size: '18' } } }).slots.mono.size, 18);
@@ -246,7 +246,7 @@ test('typography normalization (v1/v2/v3)', () => {
   assert.deepEqual(n({ typography: { cjkPunctuation: 'no', cjkLighterWeights: 0 } }).typography, { cjkPunctuation: false, cjkLighterWeights: true, inlineCodeMono: false });
   assert.deepEqual(n({ typography: 5 }).typography, { cjkPunctuation: false, cjkLighterWeights: true, inlineCodeMono: false });
   assert.deepEqual(n({ typography: { cjkLighterWeights: false, extra: 1 } }).typography, { cjkPunctuation: false, cjkLighterWeights: false, inlineCodeMono: false });
-  assert.equal(n({ schemaVersion: 3 }).schemaVersion, 4);
+  assert.equal(n({ schemaVersion: 3 }).schemaVersion, 5);
 });
 
 
@@ -403,7 +403,7 @@ test('inline code: normalization and migration', () => {
   const n = F.normalizeSettings;
   assert.deepEqual(n({}).inlineCode, { color: 'default', background: 'default' });
   assert.deepEqual(n({ schemaVersion: 3, slots: {}, typography: {} }).inlineCode, { color: 'default', background: 'default' });
-  assert.equal(n({ schemaVersion: 3 }).schemaVersion, 4);
+  assert.equal(n({ schemaVersion: 3 }).schemaVersion, 5);
   assert.deepEqual(n({ inlineCode: { color: 'nope', background: 5 } }).inlineCode, { color: 'default', background: 'default' });
   assert.equal(n({ inlineCode: { color: 'red' } }).inlineCode.color, 'red');
   assert.equal(n({ inlineCode: { color: 'pinkish' } }).inlineCode.color, 'default');
@@ -468,6 +468,20 @@ test('inline code mono: nothing when the master switch is off; default false', (
   assert.equal(F.DEFAULT_TYPOGRAPHY.inlineCodeMono, false);
 });
 
+
+test('editing: normalization, migration, and zero CSS impact', () => {
+  const n = F.normalizeSettings;
+  assert.deepEqual(F.DEFAULT_EDITING, { trimDoubleClickSpace: false });
+  assert.deepEqual(n({}).editing, { trimDoubleClickSpace: false });
+  assert.deepEqual(n({ schemaVersion: 4, slots: {} }).editing, { trimDoubleClickSpace: false });
+  assert.equal(n({ schemaVersion: 4 }).schemaVersion, 5);
+  assert.deepEqual(n({ editing: { trimDoubleClickSpace: 'yes', extra: 1 } }).editing, { trimDoubleClickSpace: false });
+  assert.deepEqual(n({ editing: 5 }).editing, { trimDoubleClickSpace: false });
+  assert.deepEqual(n({ editing: { trimDoubleClickSpace: true } }).editing, { trimDoubleClickSpace: true });
+  const base = { enabled: true, slots: { default: { latin: 'Lat', cjk: '', size: 18 } } };
+  assert.equal(F.buildCss({ ...base, editing: { trimDoubleClickSpace: true } }), F.buildCss(base));
+  assert.equal(F.buildCss({ enabled: true, slots: {}, editing: { trimDoubleClickSpace: true } }), '');
+});
 
 test('manifest is sane', () => {
   const m = JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8'));
