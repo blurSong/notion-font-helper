@@ -281,13 +281,17 @@ class InstallerTest(unittest.TestCase):
         self.assertTrue(self.ext.is_dir())
         uninstaller = app / "unins000.exe"
         self.assertTrue(uninstaller.is_file())
-        self.assertFalse(_uninstall_key_exists())
+        self.assertEqual(_uninstall_key_exists(), self.guard_before[1])
         ulog = self.work / "uninstall.log"
         subprocess.run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/NFHTEST={self.nd}", f"/LOG={ulog}"], timeout=120)
         deadline = time.time() + 60
-        while time.time() < deadline and (self.ext.exists() or uninstaller.exists()):
-            time.sleep(0.5)
-        log = ulog.read_text(encoding="utf-8", errors="replace") if ulog.exists() else ""
+        log = ""
+        while time.time() < deadline:
+            log = ulog.read_text(encoding="utf-8", errors="replace") if ulog.exists() else ""
+            if "Log closed." in log and not self.ext.exists() and not uninstaller.exists():
+                break
+            time.sleep(0.2)
+        self.assertIn("Log closed.", log, log)
         self.assertFalse(self.ext.exists(), log)
         prefs = parse_strict(self.new_state())["appState"]["preferences"]
         self.assertNotIn("isChromeExtensionsEnabled", prefs, log)
@@ -300,10 +304,16 @@ class InstallerTest(unittest.TestCase):
         cmd = [str(self.exe_uninst), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/NFHTEST={self.nd}", f"/DIR={app}"]
         self.assertEqual(subprocess.run(cmd, timeout=180).returncode, 0)
         uninstaller = app / "unins000.exe"
-        subprocess.run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/NFHTEST={self.nd}"], timeout=120)
+        ulog = self.work / "uninstall.log"
+        subprocess.run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/NFHTEST={self.nd}", f"/LOG={ulog}"], timeout=120)
         deadline = time.time() + 60
-        while time.time() < deadline and (self.ext.exists() or uninstaller.exists()):
-            time.sleep(0.5)
+        log = ""
+        while time.time() < deadline:
+            log = ulog.read_text(encoding="utf-8", errors="replace") if ulog.exists() else ""
+            if "Log closed." in log and not self.ext.exists() and not uninstaller.exists():
+                break
+            time.sleep(0.2)
+        self.assertIn("Log closed.", log, log)
         self.assertFalse(self.ext.exists())
         self.assertTrue((self.nd / "extensions" / "other-ext").is_dir())
         self.assertIs(self.prefs()["isChromeExtensionsEnabled"], True)

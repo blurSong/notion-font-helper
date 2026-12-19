@@ -84,10 +84,16 @@ def main():
     p = prefs(nd)
     check(p.get("isChromeExtensionsEnabled") is True and "isDebugMenuEnabled" not in p, f"debug menu flag removed: {p}")
 
-    subprocess.run(f'{uninstall} /VERYSILENT /SUPPRESSMSGBOXES /NORESTART', shell=True, timeout=120)
+    ulog = tmp / "e2e-uninstall.log"
+    subprocess.run(f'{uninstall} /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/LOG={ulog}"', shell=True, timeout=120)
     deadline = time.time() + 60
-    while time.time() < deadline and (key_value("DisplayVersion") is not None or app_dir.exists()):
-        time.sleep(1)
+    log = ""
+    while time.time() < deadline:
+        log = ulog.read_text(encoding="utf-8", errors="replace") if ulog.exists() else ""
+        if "Log closed." in log and key_value("DisplayVersion") is None and not app_dir.exists():
+            break
+        time.sleep(0.5)
+    check("Log closed." in log, "uninstaller finished cleanly")
     check(key_value("DisplayVersion") is None, "uninstall entry removed")
     check(not app_dir.exists(), "app dir removed")
     check(not ext.exists(), "extension folder removed")
