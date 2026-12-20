@@ -356,7 +356,7 @@ test('i18n: key parity, no Han in English, uiLanguage', () => {
   assert.equal(I18N.translate('zh', 'size', { unit: '%' }), '字号 (%)');
 });
 
-const ICSEL_COLOR = '.notion-page-content span[style*="SFMono-Regular"][style*="--c-redTexSec"]';
+const ICSEL_COLOR = '.notion-page-content span[style*="SFMono-Regular"][style*="--c-redTexSec"]:not([style*="fill:"])';
 const ICSEL_BG = '.notion-page-content span[style*="SFMono-Regular"][style*="--ca-bacIntTra"]';
 const withIC = (ic, extra = {}) => ({ enabled: true, slots: { default: { latin: 'Lat', cjk: 'Han', size: 18 }, code: { latin: 'Mono', cjk: '', size: 100 } }, inlineCode: ic, ...extra });
 
@@ -393,6 +393,22 @@ test('inline code: rule shapes', () => {
   }
   assert.deepEqual(F.SELECTORS.inlineCodeColor, [ICSEL_COLOR]);
   assert.deepEqual(F.SELECTORS.inlineCodeBackground, [ICSEL_BG]);
+});
+
+test('inline code: color selector excludes explicitly red-colored spans (with fill:)', () => {
+  const sel = F.SELECTORS.inlineCodeColor[0];
+  const matches = (style) => {
+    const hasMono = style.includes('SFMono-Regular');
+    const hasRed = style.includes('--c-redTexSec');
+    const hasFill = style.includes('fill:');
+    assert.ok(sel.includes('[style*="SFMono-Regular"]') && sel.includes('[style*="--c-redTexSec"]') && sel.includes(':not([style*="fill:"])'));
+    return hasMono && hasRed && !hasFill;
+  };
+  assert.equal(matches('font-family:"SFMono-Regular";background:var(--ca-bacIntTra);color:var(--c-redTexSec)'), true);
+  assert.equal(matches('font-family: SFMono-Regular; background: var(--ca-bacIntTra); color: var(--c-redTexSec);'), true);
+  assert.equal(matches('font-family:"SFMono-Regular";background:var(--ca-yelBacSecTra);color:var(--c-redTexSec);isolation:auto'), true);
+  assert.equal(matches('font-family:"SFMono-Regular";background:var(--ca-bacIntTra);color:var(--c-redTexSec);fill:var(--c-redTexSec);isolation:auto'), false);
+  assert.equal(matches('font-family: SFMono-Regular; background: var(--ca-bacIntTra); color: var(--c-redTexSec); fill: var(--c-redTexSec); isolation: auto;'), false);
 });
 
 test('inline code: disabled emits nothing', () => {

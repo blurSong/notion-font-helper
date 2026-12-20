@@ -79,7 +79,7 @@
     mono: bySignature('iawriter-mono'),
     code: [`${PAGE} [style*="SFMono-Regular"]`],
     inlineCodeFont: [`${PAGE} span[style*="SFMono-Regular"]:not(.notion-code-block *)`],
-    inlineCodeColor: [`${PAGE} span[style*="SFMono-Regular"][style*="--c-redTexSec"]`],
+    inlineCodeColor: [`${PAGE} span[style*="SFMono-Regular"][style*="--c-redTexSec"]:not([style*="fill:"])`],
     inlineCodeBackground: [`${PAGE} span[style*="SFMono-Regular"][style*="--ca-bacIntTra"]`],
   };
 

@@ -49,7 +49,7 @@ Requires Python 3.12 (`py -3`).
 `Alt` → `View` → `Extensions` → `Notion Font Helper`. The window follows Notion's language (Chinese or English). On first use, click once in any Notion page so the extension can read your installed fonts.
 
 - **Default / Serif / Mono / Code**: Latin font, Chinese font and size for each.
-- **Inline code** (on the Code page): text color and background from Notion's palette. It follows dark mode and leaves code blocks alone. Inline code you colored yourself keeps its color (except red).
+- **Inline code** (on the Code page): text color and background from Notion's palette. It follows dark mode and leaves code blocks alone. Inline code you colored yourself keeps its color.
 - **Settings**:
   - Full-width punctuation (off by default): “ ” ‘ ’ — … · use the Chinese font, like Vim's `ambiwidth=double`. Notion turns typed `"`, `'` and the like into these characters, so English text gets full-width ones too.
   - Automatic font weight (on by default): if the Chinese font lacks a weight, the next lighter one is used.
@@ -101,7 +101,6 @@ Only this extension is removed; if the `extensions` folder becomes empty, the ex
 
 - It relies on a hidden internal Notion feature and on Notion's page structure, so it may break after a Notion update.
 - Exported files (PDF, HTML, etc.) are not affected.
-- Inline code colored red in Notion cannot be told apart from the default style, so it follows the inline-code text color setting.
 - Line height is not supported yet.
 - At very large sizes, the drag handles (⋮⋮ and +) shown on hover may be slightly misplaced. This is cosmetic only.
 

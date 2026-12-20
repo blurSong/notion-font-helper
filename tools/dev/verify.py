@@ -540,7 +540,7 @@ IC_CENSUS = """(() => { const f = %s; if (!f) return null; const out = {inline: 
     const b = e.closest('[data-block-id]'); const st = e.getAttribute('style');
     out.inline.push({key: ((b && b.className.match(/notion-[a-z_0-9]+-block/)) || ['?'])[0] + '|' + e.textContent.trim(), style: st,
       cs: cs(e), parent: getComputedStyle(e.parentElement).color, colorVar: (st.match(/(?:^|;)\\s*color:\\s*var\\((--[a-zA-Z-]+)/) || [])[1] || null,
-      bgVar: (st.match(/background:\\s*var\\((--[a-zA-Z-]+)/) || [])[1] || null}); }
+      bgVar: (st.match(/background:\\s*var\\((--[a-zA-Z-]+)/) || [])[1] || null, hasFill: /(?:^|;)\\s*fill:/.test(st)}); }
   let i = 0; for (const blk of f.querySelectorAll('.notion-code-block')) for (const e of [blk, ...blk.querySelectorAll('*')]) { if (i++ > 80) break; out.code.push({key: 'code' + i, cs: cs(e)}); }
   i = 0; for (const root of [document.querySelector('.notion-sidebar'), document.querySelector('.notion-topbar')]) if (root) for (const e of root.querySelectorAll('*')) { if (i++ > 160) break; out.ui.push({key: 'ui' + i, cs: cs(e)}); }
   return out; })()"""
@@ -598,7 +598,7 @@ def ic_check(scenario, base, after, res, ignore_font=False):
             fails.append((key, "missing in scenario"))
             continue
         want = list(b["cs"])
-        recolor = on and b["colorVar"] == "--c-redTexSec" and color != "default"
+        recolor = on and b["colorVar"] == "--c-redTexSec" and not b["hasFill"] and color != "default"
         rebg = on and b["bgVar"] == "--ca-bacIntTra" and bg != "default"
         if recolor:
             want[0] = a["parent"] if color == "inherit" else res[color]
@@ -634,6 +634,10 @@ def ic_expected_css(settings, faces):
 def inline_code_pass(c, original, faces, out):
     """Inline-code oracle: baseline with the master switch off, then S0..S3 (+ dark) computed-style checks."""
     base_settings = json.loads(json.dumps(original)) if original else {"schemaVersion": 4, "enabled": True, "slots": {}}
+    for slot in base_settings.get("slots", {}).values():
+        if isinstance(slot, dict):
+            slot["size"] = None
+    base_settings["typography"] = {**base_settings.get("typography", {}), "inlineCodeMono": False}
     results = []
 
     def apply(extra):
@@ -647,9 +651,10 @@ def inline_code_pass(c, original, faces, out):
     apply({"enabled": False})
     base = ic_census(c)
     res = ic_resolved(c)
-    plain = [b for b in base["inline"].values() if b["colorVar"] == "--c-redTexSec" and b["bgVar"] == "--ca-bacIntTra"]
-    probe_ok = bool(plain) and all(b["cs"][0] == res["red"] and b["cs"][1] == res["default_bg"] for b in plain)
-    results.append({"scenario": "baseline", "fails": [] if probe_ok else [("probe", f"resolved vars {res} do not equal plain samples")],
+    plain = [b for b in base["inline"].values() if b["colorVar"] == "--c-redTexSec" and not b["hasFill"] and b["bgVar"] == "--ca-bacIntTra"]
+    user_red = [b for b in base["inline"].values() if b["colorVar"] == "--c-redTexSec" and b["hasFill"]]
+    probe_ok = bool(plain) and bool(user_red) and all(b["cs"][0] == res["red"] and b["cs"][1] == res["default_bg"] for b in plain)
+    results.append({"scenario": "baseline", "fails": [] if probe_ok else [("probe", f"resolved vars {res} do not equal plain samples (plain={len(plain)}, user_red={len(user_red)})")],
                     "samples": len(base["inline"]), "info": res})
     for name, extra in IC_SCENARIOS.items():
         s = apply(extra)
